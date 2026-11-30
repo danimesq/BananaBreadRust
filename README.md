@@ -35,9 +35,9 @@ O Sour é uma referência comparativa moderna, não uma especificação normativ
 Execute os comandos abaixo no checkout local:
 
 - **Formatação:** cargo fmt --all -- --check
-- **Testes:** cargo test --workspace --all-targets
-- **Clippy:** cargo clippy --workspace --all-targets -- -D warnings
-- **WASM do core:** rustup target add wasm32-unknown-unknown e depois cargo check --workspace --target wasm32-unknown-unknown
+- **Testes do core headless:** cargo test -p bananabread-core --all-targets
+- **Clippy do core headless:** cargo clippy -p bananabread-core --all-targets -- -D warnings
+- **WASM do core:** rustup target add wasm32-unknown-unknown e depois cargo check -p bananabread-core --target wasm32-unknown-unknown
 - **Demo headless:** cargo run -p bananabread-core --example headless_demo
 - **Cena Bevy:** cargo run -p bananabread-render-spike
 

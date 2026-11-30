@@ -26,14 +26,16 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Run tests
-        run: cargo test --workspace --all-targets
+      # Keep this job truly headless. The Bevy crate is validated separately
+      # after installing the platform libraries required by its window backend.
+      - name: Run core tests
+        run: cargo test --package bananabread-core --all-targets
 
-      - name: Run Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run core Clippy
+        run: cargo clippy --package bananabread-core --all-targets -- -D warnings
 
-      - name: Check WebAssembly compilation
-        run: cargo check --workspace --target wasm32-unknown-unknown
+      - name: Check core WebAssembly compilation
+        run: cargo check --package bananabread-core --target wasm32-unknown-unknown
 
   renderer-spike:
     name: Bevy renderer native and WASM profiles
