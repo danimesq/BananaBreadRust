@@ -1,12 +1,14 @@
 # BananaBreadRust
 
-Uma reimplementação independente em Rust, orientada por evidências, dos comportamentos de jogo associados ao BananaBread / Cube 2: Sauerbraten. A meta inicial é compartilhar o mesmo core de gameplay entre builds nativos e WebAssembly, mantendo apresentação e plataforma fora da lógica.
+Uma reimplementação independente em Rust, orientada por evidências, dos comportamentos de jogo associados ao BananaBread / Cube 2: Sauerbraten. A meta é compartilhar o core de gameplay entre builds nativos e WebAssembly, mantendo apresentação e plataforma fora da lógica.
 
-**Estado em 30/11/2026:** o primeiro slice P1/P2 está implementado: movimento horizontal em arena plana e vazia, simulado por um core Rust headless, com tick fixo e aritmética inteira. Isso é um contrato inicial de teste, não um port de física nem uma alegação de paridade com Sauerbraten.
+**Estado em 30/11/2026:** P1/P2 têm um primeiro core headless executável; P3 concluiu a comparação inicial do caminho de movimento e adicionou um oracle de fórmulas em testes de integração. Isso ainda não é um port jogável, uma física completa nem uma alegação de paridade.
 
 ## Por onde começar
 
 - [Plano, referências e estado do projeto](docs/README.md)
+- [Anterioridade: projetos Rust relacionados](docs/prior-art.md)
+- [Comparação de movimento BananaBread × Sour](docs/movement-reference.md)
 - [Contrato do primeiro comportamento verificável](docs/gameplay-contract.md)
 - [Arquitetura do core Rust headless](docs/rust-architecture.md)
 - [Avaliação do renderer 3D e das alternativas Rust](docs/renderer-evaluation.md)
@@ -17,12 +19,13 @@ Uma reimplementação independente em Rust, orientada por evidências, dos compo
 - [Sour](https://github.com/cfoust/sour)
 - [Cube 2: Sauerbraten](https://github.com/kripken/BananaBread/tree/master/cube2)
 
-O Sour é uma referência comparativa moderna, não uma especificação normativa automática. O inventário precisa registrar revisões e evidências por arquivo/função; divergências entre as fontes permanecem explícitas.
+O Sour é uma referência comparativa moderna, não uma especificação normativa automática. Revisões, arquivos, funções, diferenças e grau de confiança devem acompanhar cada conclusão.
 
 ## Workspace
 
-- **crates/bananabread-core**: estado mínimo do jogador, entrada lógica, tick de 60 Hz e movimento determinístico.
+- **crates/bananabread-core**: estado mínimo do jogador, input lógico, tick provisório de 60 Hz e movimento determinístico.
 - **crates/bananabread-core/examples/headless_demo.rs**: demonstração sem janela ou renderer.
+- **crates/bananabread-core/tests/source_physics_oracle.rs**: testes de transcrição das constantes e fórmulas observadas nas fontes P3; não são a física de produção.
 - **.github/workflows/ci.yml**: formatação, testes, Clippy e compilação do core para WASM.
 
 ## Verificação
@@ -35,4 +38,4 @@ Execute os comandos abaixo no checkout local:
 - **WASM:** rustup target add wasm32-unknown-unknown e depois cargo check --workspace --target wasm32-unknown-unknown
 - **Demo headless:** cargo run -p bananabread-core --example headless_demo
 
-O core não depende de Bevy, SDL, wgpu, browser ou qualquer runtime gráfico. A escolha da camada 3D permanece aberta e está documentada em [renderer-evaluation.md](docs/renderer-evaluation.md).
+O core de gameplay continua sem Bevy, SDL, wgpu, browser ou runtime gráfico. A escolha do renderer permanece em aberto: [renderer-evaluation.md](docs/renderer-evaluation.md) registra Bevy, wgpu direto e uma rota híbrida.

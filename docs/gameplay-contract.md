@@ -47,23 +47,14 @@ Este primeiro slice **não** implementa:
 
 A ausência desses elementos é intencional. O comportamento atual é uma prova verificável do ciclo input → tick → estado, não uma simulação completa de personagem FPS.
 
-## Próxima comparação com Sour
+## Correção de contexto descoberta no P3
 
-A revisão de Sour fixada para a pesquisa inicial é [2ed2b492d5491dfaf41fb883e6646c666e0f6035](https://github.com/cfoust/sour/tree/2ed2b492d5491dfaf41fb883e6646c666e0f6035).
+Os 60 Hz e os 100 mm por tick acima são valores escolhidos para o teste P1/P2. Eles **não** foram extraídos do BananaBread/Sour e não devem ser usados como constantes de uma física compatível.
 
-Arquivos e pontos de entrada já identificados:
+Nas revisões comparadas, PHYSFRAMETIME é nominalmente 5 ms (200 Hz), ajustado por time scaling e limitado a 1–5 ms. O movimento do jogador ainda subdivide o deslocamento em passos de colisão. O maxspeed padrão de physent é 100 unidades do mundo por segundo, não 6 m/s. Veja [movement-reference.md](movement-reference.md) para fórmulas, call sites e diferenças entre fontes.
 
-- [game/src/shared/ents.h](https://github.com/cfoust/sour/blob/2ed2b492d5491dfaf41fb883e6646c666e0f6035/game/src/shared/ents.h): physent possui posição, velocidade, componente de queda, dimensões, estado físico, estado de input e estado de chão.
-- [game/src/engine/physics.cpp](https://github.com/cfoust/sour/blob/2ed2b492d5491dfaf41fb883e6646c666e0f6035/game/src/engine/physics.cpp): modifyvelocity calcula movimento desejado e aplica interpolação/atrito; modifygravity trata gravidade e dissipação; moveplayer integra velocidade e queda, executa subpassos de colisão e trata água/estado físico; physicsframe agenda os passos da simulação.
-- [game/src/fpsgame/fps.cpp](https://github.com/cfoust/sour/blob/2ed2b492d5491dfaf41fb883e6646c666e0f6035/game/src/fpsgame/fps.cpp): updateworld coordena física, input indireto, entidades, armas e atualização de jogadores.
+O P1/P2 permanece válido como teste isolado de input → tick → posição; a física de referência será um contrato separado, com escala de mundo, orientação, estado vertical, tempo e colisão próprios.
 
-Antes de substituir o contrato mínimo por uma simulação compatível, comparar também a revisão histórica do BananaBread e o upstream Cube 2. Cada regra extraída deve apontar para revisão, arquivo, função e fixture; não inferir gravidade, velocidade ou ordem de atualização a partir de nomes isolados.
+## Próxima etapa
 
-## Critério de conclusão do próximo slice
-
-O próximo marco de movimento só será considerado concluído quando houver:
-
-- evidência comparativa documentada para velocidade, aceleração/atrito, salto, gravidade e estado de chão;
-- fixtures pequenas com resultados reproduzíveis;
-- testes que detectem divergências, sem adaptar o esperado para esconder diferenças;
-- distinção explícita entre comportamento documentado na fonte e simplificações próprias.
+A comparação P3 está documentada e possui testes-oracle das constantes/fórmulas copiadas para o repositório. O próximo trabalho de física deve construir fixtures de trajetória e colisão a partir de cenários reproduzíveis, sem chamar o oracle de paridade completa nem substituir este contrato provisório silenciosamente.
