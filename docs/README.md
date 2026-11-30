@@ -1,71 +1,74 @@
-# BananaBreadRust: plano inicial
+# BananaBreadRust documentation
 
-**Status:** plano de pesquisa e arquitetura. Ainda não declara engine, renderer, física, multiplayer ou port funcional implementados.
+**Project objective:** build a Rust game/runtime codebase that can target native platforms and WebAssembly without maintaining a separate gameplay implementation for the browser.
 
-BananaBreadRust pretende investigar e construir uma reimplementação independente em **Rust**, preservando uma codebase de gameplay compartilhada entre builds nativos e WebAssembly. O objetivo não é traduzir mecanicamente cada arquivo C++, mas recuperar comportamentos e contratos verificáveis das referências e implementá-los em Rust.
+**Current status:** research and architecture planning only. This repository does not yet claim a playable engine, renderer, physics runtime, multiplayer implementation or verified WASM build.
 
-## Referências e papéis
+## Selected reference: Sour
 
-- [BananaBread original](https://github.com/kripken/BananaBread) — referência histórica primária para o port web original de Cube 2/Sauerbraten, sua integração Emscripten/WebGL e as adaptações feitas para o navegador.
-- [Sour](https://github.com/cfoust/sour) — continuação moderna do esforço web: atualiza o código de jogo baseado em Cube 2, usa WebGL2 e acrescenta servidor, cliente web, transporte WebSocket e pipeline de assets. É referência comparativa e de engenharia web, não uma implementação Rust nem uma especificação normativa automática.
-- [Cube 2: Sauerbraten](https://github.com/kripken/BananaBread/tree/master/cube2) — código-base e comportamento do jogo/engine herdados pelo BananaBread; mapear a revisão exata e a proveniência antes de atribuir qualquer comportamento ao upstream.
+The detailed reference audit in this documentation set focuses on [cfoust/sour](https://github.com/cfoust/sour), inspected at commit [2ed2b492d5491dfaf41fb883e6646c666e0f6035](https://github.com/cfoust/sour/tree/2ed2b492d5491dfaf41fb883e6646c666e0f6035).
 
-**Regra de autoridade:** registrar de qual revisão, arquivo, função e evidência veio cada conclusão. BananaBread é a referência histórica do escopo original; Sour é uma continuação independente e mais recente. Quando divergirem, documentar a divergência e investigar a origem, sem promover automaticamente a versão mais nova a verdade histórica.
+Sour is a system around Cube 2: Sauerbraten, not one monolithic engine. Its repository combines a C++ client compiled to WASM, a React/TypeScript browser host, a Go multiplayer cluster, a separate Go game-server implementation, a content/index/bundle pipeline, C/C++/SWIG support and a C WebSocket proxy.
 
-## Método de pesquisa
+This inventory deliberately concentrates on Sour. The original [BananaBread repository](https://github.com/kripken/BananaBread) remains a historical lineage reference in Sour's own README; it was not re-audited in this documentation pass. [StreetChavesRust](https://github.com/danimesq/StreetChavesRust) is a methodological inspiration for evidence-first reconstruction, not another codebase audited here.
 
-Adotar a disciplina que funcionou em StreetChavesRust:
+## Sour audit documents
 
-1. Fixar commits/revisões das referências e inventariar diretórios, subsistemas, entry points, ferramentas e dependências.
-2. Construir uma matriz comparativa por subsistema: comportamento observado, fonte exata, diferenças entre referências, confiança e perguntas abertas.
-3. Separar fatos observados, hipóteses, decisões de implementação Rust e limitações ainda não verificadas.
-4. Criar fixtures pequenas e reproduzíveis antes de ampliar o escopo; testar determinismo e registrar divergências em vez de ajustar resultados esperados para fazer testes passar.
-5. Auditar licenças e proveniência por componente e por asset. O código do BananaBread declara zlib; Sour preserva licenças dos projetos incorporados e licencia seu glue code/modificações sob MIT. Arte pode ter CC-BY ou CC-BY-SA. Confirmar cada arquivo e diretório antes de reutilizar ou redistribuir.
+| Document | Coverage |
+|---|---|
+| [Repository inventory](sour-repository-inventory.md) | Complete tree scale, top-level directories, Go packages, client files, C++ engine areas, commands, tests and documentation drift |
+| [System architecture](sour-architecture.md) | Runtime composition, server lifecycle, ingress surfaces, client/server boundaries, content and persistence |
+| [Browser client and WASM](sour-web-client-and-wasm.md) | React host, Emscripten Module bridge, boot ordering, loader patches, mobile controls, virtual FS and incomplete auth scaffold |
+| [Server, protocol and multiplayer](sour-server-protocol-and-multiplayer.md) | CBOR control channel, Sauerbraten packet layer, ENet, proxy distinction, cluster, Go modes, matchmaking, map transfer and sessions |
+| [Assets and map pipeline](sour-assets-and-map-pipeline.md) | CBOR source indexes, custom .sour bundles, hashes, cache, sourdump, OGZ/CFG discovery, Python builder and runtime layers |
+| [Build, CI and dependencies](sour-build-ci-and-dependencies.md) | Go, Parcel, Emscripten, asset build, C/C++/SWIG boundaries, release workflow and reproducibility flags |
+| [Provenance, licenses and open questions](sour-provenance-licensing-and-open-questions.md) | Component-level licenses, assets, proxy LGPL reference, observed mismatches and prioritized validation questions |
+| [Rust port roadmap](sour-rust-port-roadmap.md) | Recommended boundaries, native/WASM vertical slice, deterministic testing and optional multiplayer/asset tracks |
 
-## Arquitetura-alvo (proposta)
+## Audit result and known boundaries
 
-- **Rust game core:** estado, regras, simulação, física, AI, recursos e formatos de dados independentes de plataforma.
-- **Tick determinístico:** simulação em passos explícitos; relógio de parede, input físico e apresentação não podem alterar a lógica de um tick.
-- **Renderização desacoplada:** core produz snapshots/comandos neutros; adaptadores nativos e browser fazem a apresentação.
-- **Áudio e input desacoplados:** eventos semânticos de áudio e ações lógicas atravessam contratos Rust, sem tipos de browser/SDL vazarem para o core.
-- **Adaptadores por alvo:** build nativo e WASM compartilham o mesmo core. Só a camada de plataforma e apresentação varia.
-- **Assets auditáveis:** inventário, conversão e carregamento documentados, sem presumir que o pipeline desktop funciona no browser.
+The P0 source-inventory pass is documented, but it is **not** a runtime verification. No Sour build was executed, no server was deployed, no packet capture was collected and no browser gameplay parity test was run.
 
-A seleção de crates e backends (por exemplo, wgpu, SDL3 e APIs Web) é uma hipótese a validar em spikes de compilação, recursos gráficos, áudio, input, tamanho do WASM e compatibilidade. Não congelar dependências antes desses testes.
+The audit deliberately records unresolved facts rather than filling them with assumptions. The most important examples are:
 
-## Plano resumido
+- The browser engine constructs a game socket URL under /service/proxy/, while the Go HTTP mux visibly registers /, /ws/, /api/ and local asset routes. A separate C wsproxy exists, but the exact deployment mapping is not established by the inspected source.
+- The README describes source indexes as JSON, but current Go and TypeScript code decode the source index as CBOR. The .sour bundle contains separate JSON metadata sections.
+- A websocket_hook.patch exists but is not applied by the current game/build script.
+- The current browser auth module contains empty methods and should not be treated as a completed Discord integration.
+- The OGZ map conversion path still uses SWIG/C++ world I/O and contains TODOs for vslot fields and map-save metadata.
+- The asset builder chooses SHA-256 on non-macOS and SHA3-256 on macOS in the inspected code; cross-platform content-ID reproducibility needs a fixture.
+- The proxy source cites an LGPLv3 license file path that is not present in the inspected repository tree; resolve before copying or redistributing it.
 
-- [ ] **P0 — Reconhecimento:** fixar revisões de BananaBread, Sour e upstream Cube 2; mapear arquitetura, build, runtime, render, física, áudio, input, AI, assets e licenças.
-- [ ] **P1 — Especificação comparativa:** produzir inventário de fontes, matriz por subsistema, registro de evidências e lista explícita de divergências/unknowns.
-- [ ] **P2 — Workspace Rust mínimo:** definir contratos de estado, tick, input lógico, eventos de áudio e snapshot de renderização; manter o core compilável sem janela ou browser.
-- [ ] **P3 — Primeiro vertical slice:** carregar uma cena/asset de teste, executar input e movimento em ticks fixos, produzir snapshot e renderizar em um alvo nativo.
-- [ ] **P4 — Mesmo core em WASM:** compilar o mesmo crate de gameplay para `wasm32-unknown-unknown`; implementar apenas o host web necessário e validar input, ciclo de vida, recursos, render e áudio.
-- [ ] **P5 — Paridade e expansão:** adicionar física, colisões, animação, AI, mapas e ferramentas em fatias testáveis, com fixtures e comparação contra as referências.
-- [ ] **P6 — Rede e ferramentas:** estudar separadamente o modelo multiplayer/servidor/cliente de Sour; só integrar recursos após definir protocolo, autoridade, sincronização e limites de segurança.
-- [ ] **P7 — Distribuição:** builds reproduzíveis, documentação de assets/licenças, CI nativa e WASM, exemplos e critérios de release.
+See the open-questions document for the complete list and evidence labels.
 
-## Critérios de integridade
+## Engineering principles
 
-- Não chamar uma demo de port completo nem um build WASM de prova de paridade.
-- Não confundir o jogo C++ compilado com Emscripten com uma codebase Rust compartilhada.
-- Não copiar a arquitetura de Sour sem distinguir o cliente web, o servidor Go, o jogo C++ e os scripts de assets.
-- Não inventar semântica ausente nas fontes; marcar desconhecidos e criar experimentos para resolvê-los.
-- Não incorporar assets ou código antes de revisar licença, autoria e obrigações de atribuição/share-alike.
-- Manter commits pequenos, testes reproduzíveis e documentação sincronizada com o estado real.
+1. **One gameplay implementation.** Native and browser builds should compile the same Rust-owned game/runtime logic.
+2. **Platform adapters stay outside the core.** DOM, WebSocket, IndexedDB, SDL handles, GPU objects and wall-clock APIs do not leak into game-domain types.
+3. **Determinism is explicit.** Inject RNG, define update ordering, use logical input and preserve reproducible checkpoints.
+4. **Evidence before compatibility claims.** A successful WASM build is not proof of parity; an adapter is not the same as a complete game port.
+5. **Do not inherit unnecessary services.** Sour's cluster, matchmaking, Redis, spaces, proxy and asset server are optional product features, not prerequisites for a shared Rust game core.
+6. **Track provenance separately.** Code license, upstream source and each asset's license/author/source must remain visible.
+7. **Small vertical slices.** Every milestone should compile, run or produce tests that prove its advertised behavior.
 
-## Relação com StreetChavesRust
+## Roadmap
 
-StreetChavesRust demonstrou um método útil, não uma receita para copiar literalmente: Pascal/OpenStreetChaves é a fonte normativa do comportamento do jogo; C17/SDL3 é uma implementação comparativa; SMS é referência auxiliar para formatos e limitações. O projeto registra revisões, call sites, ordem de execução, diferenças e confiança, e só transforma evidência em contratos/testes Rust quando existe suporte concreto.
+- [x] P0 — Static inventory of Sour's repository, browser/WASM, server, protocol, assets, build and license boundaries.
+- [ ] P1 — Choose one narrow gameplay slice and document its state/input/output contract.
+- [ ] P2 — Build a deterministic headless Rust core with fixture tests.
+- [ ] P3 — Add the first native host and renderer/input/audio adapters.
+- [ ] P4 — Compile the same core to wasm32 and add a minimal browser host.
+- [ ] P5 — Prove native/WASM state parity using identical deterministic input fixtures.
+- [ ] P6 — Add required asset/map support incrementally.
+- [ ] P7 — Design multiplayer protocol and server authority only if product scope requires it.
+- [ ] P8 — Reproducible releases, compatibility tests and complete provenance audit.
 
-BananaBreadRust deve aplicar a mesma separação entre **fonte normativa por assunto**, **referências comparativas**, **evidência observada** e **decisões próprias de Rust**. Não existe equivalência automática entre as fontes de ambos os jogos: a autoridade de cada repositório precisa ser estabelecida pela história e pelo código deste projeto.
+P0 is marked complete as a **source inspection and documentation task only**. It does not mean all Sour behavior is understood or tested.
 
-## Próximos documentos
+## Change discipline
 
-Criar conforme a pesquisa produzir evidência suficiente, sem preencher documentos com suposições:
-
-- `source-inventory.md` — revisões, diretórios, entry points e dependências.
-- `comparative-analysis.md` — BananaBread × Sour × upstream Cube 2, por subsistema.
-- `rust-architecture.md` — contratos Rust e fronteiras de plataforma aprovados.
-- `evidence-and-open-questions.md` — fatos, hipóteses, divergências, confiança e validações pendentes.
-- `asset-provenance-and-licenses.md` — origem e licença de código, mapas, modelos, texturas, áudio e fontes.
-
+- Pin the source revision used for each audit.
+- Put exact file/function links next to technical conclusions.
+- Distinguish observed code, upstream documentation, inference and unknowns.
+- Keep generated assets and external dependencies out of the project until licensing and provenance are recorded.
+- Update this index when a document is added or its conclusions change.
