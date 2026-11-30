@@ -68,16 +68,11 @@ fn setup_scene(
         Transform::from_xyz(-8.0, 7.0, 12.0).looking_at(Vec3::new(0.0, 1.0, 0.0), Vec3::Y),
     ));
 
-    info!(
-        "Renderer spike ready. Use WASD or arrow keys to move the core-owned player."
-    );
+    info!("Renderer spike ready. Use WASD or arrow keys to move the core-owned player.");
 }
 
 /// Samples keyboard state once per core tick and advances the headless world.
-fn advance_gameplay(
-    mut state: ResMut<GameplayState>,
-    keyboard: Res<ButtonInput<KeyCode>>,
-) {
+fn advance_gameplay(mut state: ResMut<GameplayState>, keyboard: Res<ButtonInput<KeyCode>>) {
     let input = PlayerInput {
         forward: keyboard.pressed(KeyCode::KeyW) || keyboard.pressed(KeyCode::ArrowUp),
         backward: keyboard.pressed(KeyCode::KeyS) || keyboard.pressed(KeyCode::ArrowDown),
