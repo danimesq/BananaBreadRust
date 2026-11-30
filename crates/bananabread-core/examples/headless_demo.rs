@@ -14,9 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let snapshot = world.snapshot();
     println!(
         "tick={} player=({}, {}) um",
-        snapshot.tick,
-        snapshot.player_position.x_um,
-        snapshot.player_position.y_um
+        snapshot.tick, snapshot.player_position.x_um, snapshot.player_position.y_um
     );
 
     Ok(())
