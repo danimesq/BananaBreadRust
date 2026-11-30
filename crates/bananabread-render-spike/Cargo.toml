@@ -13,4 +13,4 @@ webgpu = ["bevy/webgpu"]
 
 [dependencies]
 bananabread-core = { path = "../bananabread-core" }
-bevy = { version = "=0.20.0", default-features = false, features = ["3d"] }
+bevy = { version = "=0.20.1", default-features = false, features = ["3d"] }

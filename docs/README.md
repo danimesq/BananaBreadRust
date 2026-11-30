@@ -1,6 +1,6 @@
 # BananaBreadRust: plano e estado
 
-**Status em 30/11/2026:** P1/P2 têm um primeiro core headless executável; P3 concluiu a comparação inicial do caminho de movimento; P4 selecionou Bevy 0.20 como engine/renderer inicial e adicionou o spike de compilação native + WASM. Ainda não há física de produção, carregador de mapas, multiplayer ou port jogável.
+**Status em 30/11/2026:** P1/P2 têm um primeiro core headless executável; P3 concluiu a comparação inicial do caminho de movimento; P4 selecionou Bevy 0.20.1 como engine/renderer inicial e adicionou o spike de compilação native + WASM. Ainda não há física de produção, carregador de mapas, multiplayer ou port jogável.
 
 BananaBreadRust pretende construir uma reimplementação independente em **Rust**, preservando uma codebase de gameplay compartilhada entre builds nativos e WebAssembly. O objetivo não é traduzir mecanicamente cada arquivo C++, mas recuperar comportamentos e contratos verificáveis das referências e implementá-los em Rust.
 
@@ -40,7 +40,7 @@ A frequência de 60 Hz do P1/P2 é um contrato provisório do primeiro teste, n�
 - [x] **P1 — Primeiro comportamento verificável:** contrato mínimo de movimento cardinal/diagonal em plano vazio, com ticks fixos e fixture numérica. Ver [gameplay-contract.md](gameplay-contract.md). Isso não é paridade de física.
 - [x] **P2 — Core Rust headless e determinístico:** workspace Cargo e crate bananabread-core sem dependência gráfica, usando aritmética inteira, input explícito e snapshots. Ver [rust-architecture.md](rust-architecture.md).
 - [x] **P3 — Pesquisa comparativa de movimento:** mapear estado físico, velocidade, gravidade, salto, água, chão, colisões e agendamento; registrar divergências e testar transcrições de fórmulas em um oracle isolado. Ver [movement-reference.md](movement-reference.md). **Não** implementa a física de produção nem afirma paridade.
-- [x] **P4 — Decisão inicial de renderer:** Bevy 0.20 escolhido após comparar wgpu 30 direto e Fyrox 1.0; spike compilável com core independente para native, WASM/WebGL2 e WASM/WebGPU. Ver [renderer-evaluation.md](renderer-evaluation.md). A execução real em browser e benchmark continuam pendentes.
+- [x] **P4 — Decisão inicial de renderer:** Bevy 0.20.1 escolhido após comparar wgpu 30 direto e Fyrox 1.0; spike compilável com core independente para native, WASM/WebGL2 e WASM/WebGPU. Ver [renderer-evaluation.md](renderer-evaluation.md). A execução real em browser e benchmark continuam pendentes.
 - [ ] **P5 — Primeiro vertical slice validado:** executar o spike em native e browser, carregar uma cena/asset real e controlar uma entidade pelo snapshot do core.
 - [ ] **P6 — Física de produção e paridade progressiva:** implementar movimento, colisões, animação, AI, mapas e ferramentas em fatias testáveis, comparando com as referências.
 - [ ] **P7 — Rede e servidor:** estudar separadamente o modelo multiplayer/servidor/cliente de Sour; só integrar recursos após definir protocolo, autoridade, sincronização e limites de segurança.

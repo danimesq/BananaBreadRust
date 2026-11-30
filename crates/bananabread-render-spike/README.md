@@ -3,7 +3,7 @@
 This crate is a disposable presentation experiment for P4. It does not move gameplay into Bevy.
 
 - `bananabread-core` owns the simulation world and fixed tick.
-- Bevy 0.20 owns the application loop, input collection, camera, light, mesh and presentation.
+- Bevy 0.20.1 owns the application loop, input collection, camera, light, mesh and presentation.
 - The adapter copies the core snapshot into one visual transform.
 - The test scene is generated from primitives; it does not imply that OGZ assets or BananaBread maps are supported yet.
 
