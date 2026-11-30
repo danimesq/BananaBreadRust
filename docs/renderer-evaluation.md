@@ -1,6 +1,6 @@
 # Avaliação e decisão do renderer 3D
 
-**Decisão P4 em 30/11/2026:** Bevy 0.20.1.1 é o renderer/engine inicial. wgpu 30 continua sendo a rota de controle de baixo nível, primeiro por meio de passes e recursos customizados dentro de Bevy. Fyrox 1.0 permanece como alternativa válida, mas não foi escolhido para a primeira integração.
+**Decisão P4 em 30/11/2026:** Bevy 0.20.1 é o renderer/engine inicial. wgpu 30 continua sendo a rota de controle de baixo nível, primeiro por meio de passes e recursos customizados dentro de Bevy. Fyrox 1.0 permanece como alternativa válida, mas não foi escolhido para a primeira integração.
 
 A decisão é técnica e revisável. O gameplay core não depende de Bevy, Fyrox ou wgpu.
 
@@ -20,7 +20,7 @@ O spike não carrega mapas OGZ, não reproduz a física Sauerbraten, não implem
 
 | Opção | Situação em 30/11/2026 | Decisão |
 |---|---|---|
-| **Bevy 0.20.1.1** | Patch mais recente da série 0.20, publicado em 28 de outubro de 2026 (a série 0.20.0 começou em 8 de outubro); engine Rust com ECS, cenas, assets, câmera, PBR, renderer integrado e caminhos WASM/WebGL2/WebGPU. Seu renderer usa wgpu 30. | **Escolhido para a primeira integração.** Menor custo para obter uma engine completa sem transferir estado de gameplay para o renderer. |
+| **Bevy 0.20.1** | Patch mais recente da série 0.20, publicado em 28 de outubro de 2026 (a série 0.20.0 começou em 8 de outubro); engine Rust com ECS, cenas, assets, câmera, PBR, renderer integrado e caminhos WASM/WebGL2/WebGPU. Seu renderer usa wgpu 30. | **Escolhido para a primeira integração.** Menor custo para obter uma engine completa sem transferir estado de gameplay para o renderer. |
 | **wgpu 30 direto** | API gráfica Rust multiplataforma: Vulkan, Metal, D3D12 e OpenGL nativamente; WebGPU e WebGL2 no browser por WASM. Não oferece ECS, scene graph, editor, importação de assets ou sistemas de jogo. | **Não é a engine inicial.** Usar dentro de Bevy quando um passe ou recurso justificar controle extra; só considerar renderer autônomo após evidência de limite real. |
 | **Fyrox 1.0.0** | Engine estável com editor e CLI de exportação para PC, Android e WASM. O backend gráfico do Fyrox 1.0 usa `fyrox-graphics-gl`, `glow`, glutin/winit no desktop e a rota GL no WASM. | **Alternativa real, não descartada.** Reabrir a comparação se o editor/scene graph reduzir mais trabalho do que a integração ECS/renderer de Bevy ou se WebGL/OpenGLES for suficiente como estratégia gráfica de longo prazo. |
 
@@ -112,7 +112,7 @@ O P4 escolhe a base de engine e prova a fronteira de compilação. P5 deverá va
 
 ## Fontes oficiais
 
-- [Bevy 0.20.1 release](https://bevy.org/news/bevy-0-20/): release, WESL, mesh shaders e outros recursos.
+- [Bevy 0.20.1 release](https://github.com/bevyengine/bevy/releases/tag/v0.20.1): release, WESL, mesh shaders e outros recursos.
 - [Bevy Cargo features 0.20](https://github.com/bevyengine/bevy/blob/v0.20.1/Cargo.toml): composição da feature `3d`, suporte WebGL2 e precedência da feature WebGPU.
 - [Bevy examples, WebGL2/WebGPU](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/README.md): build WASM, perfis de API e requisitos do browser.
 - [wgpu 30 platform documentation](https://wgpu.rs/doc/wgpu/documentation/platforms/web/index.html): execução WebAssembly, WebGPU e WebGL2.
