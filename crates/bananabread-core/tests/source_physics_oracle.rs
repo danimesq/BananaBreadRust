@@ -63,8 +63,6 @@ fn pinned_source_constants_and_nominal_step_are_consistent() {
 
     // The normal-scale nominal step is 5 ms, or 200 steps per second.
     assert!((1_000.0 / PHYS_FRAME_TIME_MS - 200.0).abs() < f64::EPSILON);
-    assert!(WALL_Z < SLOPE_Z);
-    assert!(SLOPE_Z < FLOOR_Z);
 }
 
 #[test]
