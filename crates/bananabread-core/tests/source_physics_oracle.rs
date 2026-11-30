@@ -40,11 +40,7 @@ fn player_target_speed(
     } else {
         1.0
     };
-    let low_physstate_multiplier = if physstate < PHYS_SLOPE {
-        1.3
-    } else {
-        1.0
-    };
+    let low_physstate_multiplier = if physstate < PHYS_SLOPE { 1.3 } else { 1.0 };
 
     max_speed * forward_only_multiplier * low_physstate_multiplier
 }
@@ -131,14 +127,12 @@ fn jump_and_free_fall_transcriptions_match_the_source_values() {
 fn water_entry_and_water_motion_apply_distinct_damping_steps() {
     let velocity_on_entry = 80.0;
     let damped_on_entry = velocity_on_entry / 8.0;
-    let water_velocity_contribution =
-        damped_on_entry * 0.5 * (PHYS_FRAME_TIME_MS / 1_000.0);
+    let water_velocity_contribution = damped_on_entry * 0.5 * (PHYS_FRAME_TIME_MS / 1_000.0);
 
     assert_eq!(damped_on_entry, 10.0);
     assert_eq!(water_velocity_contribution, 0.025);
 
-    let water_falling_retention =
-        (1.0_f64 - 1.0 / 2.0).powf(PHYS_FRAME_TIME_MS / 20.0);
+    let water_falling_retention = (1.0_f64 - 1.0 / 2.0).powf(PHYS_FRAME_TIME_MS / 20.0);
     assert!((water_falling_retention - 0.840_896_415_253_714_5).abs() < 1e-12);
 }
 
