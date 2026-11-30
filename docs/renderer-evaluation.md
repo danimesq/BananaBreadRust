@@ -12,7 +12,7 @@ O spike em `crates/bananabread-render-spike` prova o primeiro limite de integra�
 2. O tick chama `bananabread_core::World::step`; Bevy não mantém uma cópia autoritativa da posição.
 3. A cena é feita com câmera, luz, plano e cubo gerados por primitivas.
 4. Um adaptador lê o snapshot e converte as coordenadas de micrômetros do core para o transform visual.
-5. A mesma fonte compila para native, WASM/WebGL2 e WASM/WebGPU em jobs separados de CI.
+5. A configuração de CI tenta compilar a mesma fonte para native, WASM/WebGL2 e WASM/WebGPU em jobs separados.
 
 O spike não carrega mapas OGZ, não reproduz a física Sauerbraten, não implementa passes customizados e não mede desempenho. CI de compilação não comprova que o artefato foi executado em um navegador ou em hardware gráfico real; essa validação visual pertence ao P5.
 
