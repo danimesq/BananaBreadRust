@@ -1,0 +1,16 @@
+[package]
+name = "bananabread-render-spike"
+version = "0.1.0"
+edition = "2024"
+description = "Native and WebAssembly Bevy renderer spike for BananaBreadRust"
+license = "MIT"
+
+[features]
+default = []
+# Bevy's webgpu feature overrides its webgl2 compatibility feature.
+# Keep this as a separate build profile from the default WebGL2 baseline.
+webgpu = ["bevy/webgpu"]
+
+[dependencies]
+bananabread-core = { path = "../bananabread-core" }
+bevy = { version = "=0.20.0", default-features = false, features = ["3d"] }

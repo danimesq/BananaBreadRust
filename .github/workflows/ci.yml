@@ -34,3 +34,38 @@ jobs:
 
       - name: Check WebAssembly compilation
         run: cargo check --workspace --target wasm32-unknown-unknown
+
+  renderer-spike:
+    name: Bevy renderer native and WASM profiles
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust and WebAssembly target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install Linux window-system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            libudev-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxcursor-dev \
+            libxinerama-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxrandr-dev \
+            libxi-dev
+
+      - name: Check native Bevy application
+        run: cargo check --package bananabread-render-spike
+
+      - name: Check WebAssembly with WebGL2 baseline
+        run: cargo check --package bananabread-render-spike --target wasm32-unknown-unknown
+
+      - name: Check WebAssembly with WebGPU profile
+        run: cargo check --package bananabread-render-spike --target wasm32-unknown-unknown --features webgpu

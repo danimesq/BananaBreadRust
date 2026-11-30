@@ -1,101 +1,121 @@
-# Avaliação do renderer 3D
+# Avaliação e decisão do renderer 3D
 
-**Status:** decisão em aberto. Nenhum renderer foi adicionado ao workspace.
+**Decisão P4 em 30/11/2026:** Bevy 0.20.0 é o renderer/engine inicial. wgpu 30 continua sendo a rota de controle de baixo nível, primeiro por meio de passes e recursos customizados dentro de Bevy. Fyrox 1.0 permanece como alternativa válida, mas não foi escolhido para a primeira integração.
 
-O BananaBreadRust pretende compartilhar gameplay Rust entre nativo e WebAssembly. Por isso, escolher o renderer apenas pela qualidade visual em desktop seria um erro: o primeiro teste visual precisa provar o mesmo contrato de cena nos dois alvos, com WebGL2 como baseline web e WebGPU como opção avançada.
+A decisão é técnica e revisável. O gameplay core não depende de Bevy, Fyrox ou wgpu.
 
-## A relação entre Bevy e wgpu
+## Resultado do P4
 
-Bevy e wgpu não são concorrentes no mesmo nível:
+O spike em `crates/bananabread-render-spike` prova o primeiro limite de integração:
 
-- **Bevy** é a engine/framework: aplicativo, ECS, mundo de renderização, câmera, assets, materiais, pipeline e integração de sistemas.
-- **wgpu** é a API gráfica multiplataforma: recursos de GPU, pipelines, shaders, command encoders, render passes e apresentação.
-- **Bevy usa wgpu na camada de renderização.** Começar com Bevy, portanto, já começa sobre wgpu, mas através das abstrações e da arquitetura de render do Bevy.
+1. Bevy coleta teclado e executa o schedule `FixedUpdate` em 60 Hz.
+2. O tick chama `bananabread_core::World::step`; Bevy não mantém uma cópia autoritativa da posição.
+3. A cena é feita com câmera, luz, plano e cubo gerados por primitivas.
+4. Um adaptador lê o snapshot e converte as coordenadas de micrômetros do core para o transform visual.
+5. A mesma fonte compila para native, WASM/WebGL2 e WASM/WebGPU em jobs separados de CI.
 
-Isso cria três rotas possíveis, não apenas duas:
+O spike não carrega mapas OGZ, não reproduz a física Sauerbraten, não implementa passes customizados e não mede desempenho. CI de compilação não comprova que o artefato foi executado em um navegador ou em hardware gráfico real; essa validação visual pertence ao P5.
 
-1. **Bevy padrão:** aproveitar o renderer e as ferramentas integradas, mantendo o core de gameplay independente.
-2. **Bevy + wgpu customizado:** manter Bevy como host/ECS/gestor de cena e introduzir render passes, pipelines ou recursos especializados onde o renderer padrão não oferecer controle suficiente.
-3. **Renderer próprio em wgpu:** manter um contrato de apresentação independente e controlar diretamente o pipeline gráfico. Se necessário, substituir a camada de renderização sem reescrever o core de gameplay.
+## Estado atual das opções
 
-A terceira rota é a opção de um dia buscar controle extraordinário: layouts de GPU, recursos, sincronização, passes, buffers, streaming, visibilidade, pipelines e shaders sob responsabilidade direta do projeto. Isso dá liberdade, mas também transfere para nós o custo de construir e manter muita infraestrutura que uma engine já entrega.
+| Opção | Situação em 30/11/2026 | Decisão |
+|---|---|---|
+| **Bevy 0.20.0** | Release de 8 de outubro de 2026; engine Rust com ECS, cenas, assets, câmera, PBR, renderer integrado e caminhos WASM/WebGL2/WebGPU. Seu renderer usa wgpu 30. | **Escolhido para a primeira integração.** Menor custo para obter uma engine completa sem transferir estado de gameplay para o renderer. |
+| **wgpu 30 direto** | API gráfica Rust multiplataforma: Vulkan, Metal, D3D12 e OpenGL nativamente; WebGPU e WebGL2 no browser por WASM. Não oferece ECS, scene graph, editor, importação de assets ou sistemas de jogo. | **Não é a engine inicial.** Usar dentro de Bevy quando um passe ou recurso justificar controle extra; só considerar renderer autônomo após evidência de limite real. |
+| **Fyrox 1.0.0** | Engine estável com editor e CLI de exportação para PC, Android e WASM. O backend gráfico do Fyrox 1.0 usa `fyrox-graphics-gl`, `glow`, glutin/winit no desktop e a rota GL no WASM. | **Alternativa real, não descartada.** Reabrir a comparação se o editor/scene graph reduzir mais trabalho do que a integração ECS/renderer de Bevy ou se WebGL/OpenGLES for suficiente como estratégia gráfica de longo prazo. |
 
-## Candidatos
+## Por que Bevy venceu a primeira rodada
 
-| Candidato | Vantagens | Custos e riscos | Papel na avaliação |
-| --- | --- | --- | --- |
-| Bevy 0.20 | Engine Rust completa, ECS, assets, cenas, animação, PBR, renderer e ecossistema de plugins. Seu renderer usa wgpu. O release 0.20 inclui caminho WASM e recursos WebGL2/WebGPU. | Mais opinião/arquitetura para integrar; versões e plugins precisam acompanhar o core; algumas features avançadas não existem na Web. Mesh shaders, por exemplo, não são suportados nas plataformas web. | Primeiro candidato a protótipo de engine completa; não deve ser dependência do gameplay core. |
-| wgpu 30 direto | API gráfica Rust segura e multiplataforma. Executa em Vulkan, Metal, D3D12 e OpenGL nativamente, e em WebGPU ou WebGL2 via WASM. Dá controle direto sobre render passes, recursos e shaders. | Não é engine: cena, ECS, materiais de alto nível, importação, animação, culling, editor, streaming e ferramentas precisam ser construídos ou integrados separadamente. | Rota de controle máximo; alternativa futura ou protótipo especializado, não decisão antecipada. |
-| Bevy + passes próprios | Preserva App/ECS/assets/câmeras e permite assumir partes críticas do pipeline sem abandonar o ecossistema inteiro. | A integração precisa respeitar RenderApp, recursos, sincronização e ciclo de vida do renderer Bevy; não equivale a possuir toda a stack wgpu. | Rota híbrida preferida para aumentar o controle incrementalmente. |
-| Fyrox | Engine Rust com editor integrado, renderer PBR, física, animação, scene graph e suporte declarado a WebAssembly. Usa OpenGL 3.3 em desktop e OpenGL ES 3.0 em WASM. | Arquitetura mais centrada em scene graph/framework; validar pipeline, integração e limites de plugins no alvo web. Hot reload de plugins não é suportado em WebAssembly. | Comparador de engine completa, especialmente se editor integrado reduzir bastante o custo de produção de mapas/cenas. |
+O objetivo do P4 não é encontrar o renderer com o maior número de recursos isolados. É escolher uma base que permita construir uma engine/jogo 3D enquanto a lógica de gameplay permanece reaproveitável em native e WASM.
 
-## WASM: o que está confirmado
+Bevy oferece a combinação de ECS, assets, cenas, PBR, animação, câmera, janelas, input e renderer em uma única stack. Seu renderer usa wgpu, então o projeto não abre mão do caminho WebGPU ao começar com Bevy.
 
-- wgpu 30 possui caminho para WebAssembly no browser usando WebGPU ou WebGL2. O backend WebGL2 não oferece todos os recursos disponíveis em plataformas nativas ou em WebGPU.
-- Bevy oferece features web webgl2 e webgpu. Na configuração documentada do Bevy 0.20, habilitar webgpu prevalece sobre webgl2; não devemos presumir que uma única build contenha fallback automático entre ambos.
-- Tratar WebGL2 e WebGPU como perfis de build distintos até o spike demonstrar outra estratégia. WebGL2 é baseline de compatibilidade; WebGPU é o perfil de recursos mais novos, condicionado ao browser, ao contexto seguro e ao hardware.
-- O core de gameplay permanece o mesmo. O host web e o renderer podem variar sem transportar tipos do browser para bananabread-core.
+A escolha também permite um crescimento em três níveis:
 
-## Fontes oficiais para a avaliação
+1. **Bevy padrão:** câmera, cena, assets, materiais e renderer integrado.
+2. **Bevy + recursos/passes customizados:** manter App/ECS/assets e introduzir pipelines, passes ou buffers especializados.
+3. **Renderer próprio em wgpu:** extrair uma camada gráfica independente se o controle do pipeline, profiling ou compatibilidade justificar o custo de manter render graph, cache, culling, streaming, recursos, sincronização e ferramentas.
 
-- [Bevy 0.20 release](https://bevy.org/news/bevy-0-20/): versão de referência desta avaliação e mudanças do renderer.
-- [Bevy renderer API](https://docs.rs/bevy_render/0.20.0/bevy_render/): camada de renderização do Bevy.
-- [Bevy Cargo features 0.20](https://docs.rs/crate/bevy/0.20.0/source/docs/cargo_features.md): features webgl2, webgpu e o comportamento de precedência entre elas.
-- [Bevy WebGL2 examples](https://bevy.org/examples/): exemplos oficiais executados no browser com WASM + WebGL.
-- [wgpu 30 platform documentation](https://wgpu.rs/doc/wgpu/): plataformas nativas e WebAssembly, WebGPU/WebGL2 e limitações do backend WebGL2.
-- [wgpu API 30](https://docs.rs/wgpu/30.0.0/wgpu/): API gráfica de baixo nível usada pela rota direta e pela camada de render do Bevy.
-- [Fyrox features](https://fyrox.rs/): engine/editor, PBR, física e alvos anunciados.
-- [Fyrox FAQ: APIs gráficas](https://fyrox-book.github.io/introduction/faq.html): OpenGL 3.3 no desktop e OpenGL ES 3.0 no WebAssembly.
+A terceira opção continua aberta; ela não precisa ser construída antes de o projeto ter uma cena real que exija isso.
 
-## Hipótese inicial
+## Bevy 0.20: detalhes que afetam o projeto
 
-**Começar o spike por Bevy 0.20; desenhar os contratos de forma que passes customizados e, futuramente, um renderer wgpu independente continuem possíveis.** Fyrox permanece o comparador de produtividade. Isso é uma ordem de experimentação, não uma escolha irreversível.
+- O release 0.20 foi publicado em 8 de outubro de 2026.
+- A feature `3d` é o perfil escolhido para o spike. Ela inclui o renderer 3D/PBR, câmera, meshes, assets e suporte de plataforma, incluindo a feature `webgl2`.
+- `webgpu` é uma feature separada. Quando habilitada, ela prevalece sobre `webgl2`; portanto, o projeto deve manter builds de WASM separadas para baseline WebGL2 e perfil WebGPU.
+- O pipeline de shaders do Bevy 0.20 adotou WESL. Custom shaders precisam acompanhar essa mudança, em vez de presumir que os dialetos internos antigos de WGSL permanecem compatíveis.
+- Mesh shaders foram adicionados, mas não estão disponíveis em plataformas web. Conteúdo compartilhado entre native e browser não pode depender dessa capacidade.
+- Bevy exige Rust 1.97.1 ou mais recente. O CI usa a toolchain stable atual.
 
-A separação deve ficar assim:
+## wgpu 30: quando sair da abstração
 
-- bananabread-core: estado e regras do jogo, sem engine gráfica.
-- game/app layer: input, janela, ciclo de vida, assets, scene orchestration e integração de plataforma.
-- render adapter: contrato de câmera/visibilidade/recursos de apresentação, sem autoridade de gameplay.
-- renderer backend: Bevy padrão inicialmente; custom passes depois; wgpu direto se o projeto justificar o custo.
+wgpu 30 consegue executar em native e em WASM, escolhendo WebGPU ou WebGL2 no browser. O backend WebGL2 possui limitações em relação a native e WebGPU.
 
-Não usar Bevy ECS como estado normativo do jogo só por adotá-lo como renderer. Da mesma forma, não acoplar snapshots de gameplay a tipos wgpu/Bevy.
+A integração direta só deve ser promovida quando existir um requisito verificável, por exemplo:
 
-## Quando migrar parte ou todo o renderer para wgpu direto
+- um formato, recurso, layout ou sincronização que o renderer Bevy não expõe;
+- controle de streaming, alocação, renderização indireta, compute ou culling que melhore uma medição real;
+- um render graph ou pipeline de passes específico que seja difícil de representar de maneira estável no Bevy;
+- profiling que demonstre um gargalo atribuível à camada de abstração, e não à cena, aos assets ou ao hardware.
 
-A migração deve ser motivada por evidência concreta, por exemplo:
+O primeiro passo deve ser um passe customizado em Bevy. Uma implementação totalmente independente é a alternativa posterior, não um objetivo obrigatório.
 
-- o renderer Bevy não permite configurar um formato, layout, recurso ou sincronização necessário;
-- a estrutura de passes padrão impede uma técnica gráfica central ao projeto;
-- precisamos de controle rigoroso de streaming, alocação, renderização indireta, compute, culling ou lifetime de recursos;
-- perfis mostram custo de abstração ou cópias relevantes que um caminho customizado pode eliminar;
-- os requisitos de compatibilidade web/native são melhor atendidos por um pipeline específico.
+## Fyrox 1.0: por que continua no radar
 
-Antes de migrar, medir o custo adicional. Um renderer próprio também passa a responder por gerenciamento de recursos, pipelines, shaders, cache, draw/dispatch scheduling, culling, render graph, resize, recuperação de device loss, sincronização, profiling e compatibilidade entre backends. Controle extraordinário vem com responsabilidade extraordinária.
+Fyrox já não deve ser descrito como uma engine em fase experimental: a linha 1.0 está estável. O export CLI oficial aceita `--target-platform wasm` e `--build-target wasm32-unknown-unknown`; a documentação do release diz que os builds WASM foram testados nesse target.
 
-A preferência é **migração progressiva**: testar primeiro um passe ou subsistema customizado dentro de Bevy; extrair uma interface de renderer independente só quando a experiência mostrar que a abstração atual se tornou limite. Manter o core intacto em qualquer cenário.
+Seu editor integrado, scene graph, ferramentas de animação e pipeline de exportação são vantagens reais. A diferença estratégica é gráfica: Fyrox 1.0 usa `fyrox-graphics-gl`, apoiado por `glow` e OpenGL/OpenGLES, em vez da API wgpu/WebGPU escolhida como rota de evolução neste projeto. Isso não o torna tecnicamente inferior; torna-o uma aposta diferente.
 
-## Protocolo do spike
+Reabrir Fyrox caso a produtividade do editor e o pipeline de produção de mapas/cenas superem a necessidade de construir a estratégia gráfica em torno de wgpu. O projeto ainda não fez um spike de gameplay em Fyrox, então não há benchmark direto de produtividade ou desempenho.
 
-Construir a mesma cena mínima nos candidatos que sobreviverem à leitura técnica:
+## Configuração efetiva do spike
 
-1. Câmera livre e uma cena estática com geometria, textura, material PBR, iluminação e neblina.
-2. Carregamento de glTF e ao menos um asset convertido da linhagem BananaBread, depois de conferir formato, pipeline e licença.
-3. Uma entidade controlada por snapshot do core, sem duplicar a autoridade de gameplay dentro do renderer.
-4. Build nativo e build WASM no mesmo commit; WebGL2 como baseline obrigatório e WebGPU como perfil separado quando disponível.
-5. Um passe customizado em Bevy para medir a rota híbrida.
-6. Resize, foco/retorno de aba, input, carregamento de assets e recuperação de falhas de GPU.
-7. Medir tamanho do WASM, tempo de inicialização, memória, tempo de frame, draw calls, uso de GPU, uploads, render passes e limitações de shader.
+`crates/bananabread-render-spike/Cargo.toml` fixa Bevy em `=0.20.0`, usa `default-features = false` e habilita `3d`. Isso evita habilitar áudio/UI não necessários para a primeira cena.
 
-Registrar versões exatas de crates, features Cargo, browser, backend gráfico, GPU e comandos de build. Comparar qualidade e capacidade funcional com o mesmo conteúdo e os mesmos critérios.
+O profile WebGL2 usa a feature `3d` padrão do spike. O profile WebGPU adiciona `--features webgpu`. A core crate continua sendo uma dependência unidirecional: o renderer importa o core, nunca o contrário.
 
-## Critérios para decidir
+### Native
 
-- O mesmo contrato de gameplay continua funcionando em builds nativos e WASM.
-- WebGL2 não exige uma implementação paralela do jogo.
-- Recursos necessários para Cube 2/Sour podem ser expressos sem hacks frágeis.
-- A importação de modelos, mapas, materiais e animações é reproduzível.
-- O custo de integrar ferramentas e depurar o renderer é aceitável.
-- A rota escolhida permite crescer de Bevy padrão para passes customizados e, se necessário, wgpu direto.
-- Features avançadas específicas de desktop não se tornam pressupostos do conteúdo do jogo.
+```bash
+cargo run -p bananabread-render-spike
+```
 
-Nenhum candidato vence por popularidade ou por uma demo bonita. A escolha final depende do spike e deve ser registrada aqui com evidências e trade-offs.
+### WASM / WebGL2
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo check -p bananabread-render-spike --target wasm32-unknown-unknown
+cargo build --release -p bananabread-render-spike --target wasm32-unknown-unknown
+```
+
+### WASM / WebGPU
+
+```bash
+cargo check -p bananabread-render-spike --target wasm32-unknown-unknown --features webgpu
+cargo build --release -p bananabread-render-spike --target wasm32-unknown-unknown --features webgpu
+```
+
+O HTML inicial encontra-se em `crates/bananabread-render-spike/web/index.html`. Para servir no browser, gerar os bindings com uma versão de `wasm-bindgen-cli` que corresponda à versão da crate resolvida pelo Cargo e servir o diretório resultante em HTTP local/HTTPS. WebGPU requer secure context e suporte no browser/GPU.
+
+## Validação: o que foi e não foi provado
+
+- [x] A arquitetura do core continua sem dependência gráfica.
+- [x] A integração de input → tick do core → transform visual está implementada no spike.
+- [x] A CI verifica compilação native, WASM/WebGL2 e WASM/WebGPU.
+- [ ] Execução visual nativa em hardware real.
+- [ ] Execução visual em browser com WebGL2.
+- [ ] Execução visual em browser com WebGPU.
+- [ ] Medição comparativa de tamanho WASM, startup, memória, frame time e draw calls.
+- [ ] Teste de cena/asset de origem BananaBread ou Cube 2.
+
+O P4 escolhe a base de engine e prova a fronteira de compilação. P5 deverá validar a execução visual, o carregamento de assets e a entidade controlada por snapshot nos alvos native e browser.
+
+## Fontes oficiais
+
+- [Bevy 0.20 release](https://bevy.org/news/bevy-0-20/): release, WESL, mesh shaders e outros recursos.
+- [Bevy Cargo features 0.20](https://github.com/bevyengine/bevy/blob/v0.20.0/Cargo.toml): composição da feature `3d`, suporte WebGL2 e precedência da feature WebGPU.
+- [Bevy examples, WebGL2/WebGPU](https://github.com/bevyengine/bevy/blob/v0.20.0/examples/README.md): build WASM, perfis de API e requisitos do browser.
+- [wgpu 30 platform documentation](https://wgpu.rs/doc/wgpu/documentation/platforms/web/index.html): execução WebAssembly, WebGPU e WebGL2.
+- [wgpu 30 API](https://docs.rs/wgpu/30.0.0/wgpu/): API gráfica multiplataforma.
+- [Fyrox 1.0 release notes](https://fyrox.rs/blog/post/fyrox-game-engine-1-0-0/): release estável e export CLI, incluindo WASM.
+- [Fyrox 1.0 graphics backend](https://github.com/FyroxEngine/Fyrox/tree/v1.0.0/fyrox-graphics-gl): backend `glow` OpenGL/OpenGLES.
