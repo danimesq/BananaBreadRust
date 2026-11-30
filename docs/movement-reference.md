@@ -75,7 +75,7 @@ O fluxo, em ambas as revisões, é estruturalmente semelhante:
 3. Aplicar gravidade via modifygravity, salvo no modo de movimento livre.
 4. Atualizar a velocidade desejada e o estado de salto via modifyvelocity.
 5. Calcular o deslocamento a partir de velocidade e queda, multiplicado pelo tempo em segundos.
-6. Em água, reduzir pela metade a contribuição da velocidade horizontal/normal antes de somar a queda.
+6. Em água, reduzir pela metade o vetor inteiro de velocidade antes de somar o vetor falling; a componente de queda não recebe esse fator de 0,5.
 7. Em movimento livre, aplicar o deslocamento diretamente; em jogo normal, dividir o deslocamento em subpassos de colisão e tentar resolver obstáculos/sliding.
 8. Atualizar cache de entidades e transições de água; processar saída/entrada em líquido e materiais de morte.
 

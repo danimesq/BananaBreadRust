@@ -127,10 +127,14 @@ fn jump_and_free_fall_transcriptions_match_the_source_values() {
 fn water_entry_and_water_motion_apply_distinct_damping_steps() {
     let velocity_on_entry = 80.0;
     let damped_on_entry = velocity_on_entry / 8.0;
-    let water_velocity_contribution = damped_on_entry * 0.5 * (PHYS_FRAME_TIME_MS / 1_000.0);
+    let velocity_after_water_lerp =
+        velocity_after_lerp(damped_on_entry, 100.0, 20.0, PHYS_FRAME_TIME_MS);
+    let water_velocity_contribution =
+        velocity_after_water_lerp * 0.5 * (PHYS_FRAME_TIME_MS / 1_000.0);
 
     assert_eq!(damped_on_entry, 10.0);
-    assert_eq!(water_velocity_contribution, 0.025);
+    assert!((velocity_after_water_lerp - 11.146_730_958_870_961).abs() < 1e-12);
+    assert!((water_velocity_contribution - 0.027_866_827_397_177_402).abs() < 1e-12);
 
     let water_falling_retention = (1.0_f64 - 1.0 / 2.0).powf(PHYS_FRAME_TIME_MS / 20.0);
     assert!((water_falling_retention - 0.840_896_415_253_714_5).abs() < 1e-12);
