@@ -4,16 +4,11 @@
 
 ## Estrutura atual
 
-\`\`\`text
-.
-├── Cargo.toml
-├── crates/
-│   └── bananabread-core/
-│       ├── Cargo.toml
-│       ├── src/lib.rs
-│       └── examples/headless_demo.rs
-└── docs/
-\`\`\`
+- Cargo.toml
+- crates/bananabread-core/Cargo.toml
+- crates/bananabread-core/src/lib.rs
+- crates/bananabread-core/examples/headless_demo.rs
+- docs/
 
 ### bananabread-core
 
@@ -40,20 +35,14 @@ A taxa de apresentação poderá ser diferente da frequência de simulação. Um
 
 ## Fronteiras planejadas
 
-\`\`\`text
 Input / Host
-    │ PlayerInput por tick
-    ▼
-bananabread-core (headless, determinístico)
-    │ snapshot + eventos semânticos (a definir)
-    ▼
-Platform / Game Adapter
-    ├── Native window + input + audio
-    └── Browser / WASM host
-             │
-             ▼
-        3D Renderer adapter (a decidir)
-\`\`\`
+- PlayerInput por tick
+- bananabread-core (headless, determinístico)
+- snapshot + eventos semânticos (a definir)
+- Platform / Game Adapter
+  - Native window + input + audio
+  - Browser / WASM host
+  - 3D Renderer adapter (a decidir)
 
 O core será a fonte do estado de gameplay. O renderer consome snapshots e dados de apresentação; ele não passa a ser autoridade sobre movimento, colisões ou estado de jogo. Da mesma forma, o host coleta teclado/gamepad/toque e converte esses eventos para input lógico, sem levar tipos específicos de plataforma para o core.
 
