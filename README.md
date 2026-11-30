@@ -21,19 +21,18 @@ O Sour é uma referência comparativa moderna, não uma especificação normativ
 
 ## Workspace
 
-- \`crates/bananabread-core\`: estado mínimo do jogador, entrada lógica, tick de 60 Hz e movimento determinístico.
-- \`crates/bananabread-core/examples/headless_demo.rs\`: demonstração sem janela ou renderer.
-- \`.github/workflows/ci.yml\`: formatação, testes, Clippy e compilação do core para WASM.
+- **crates/bananabread-core**: estado mínimo do jogador, entrada lógica, tick de 60 Hz e movimento determinístico.
+- **crates/bananabread-core/examples/headless_demo.rs**: demonstração sem janela ou renderer.
+- **.github/workflows/ci.yml**: formatação, testes, Clippy e compilação do core para WASM.
 
 ## Verificação
 
-\`\`\`sh
-cargo fmt --all -- --check
-cargo test --workspace --all-targets
-cargo clippy --workspace --all-targets -- -D warnings
-rustup target add wasm32-unknown-unknown
-cargo check --workspace --target wasm32-unknown-unknown
-cargo run -p bananabread-core --example headless_demo
-\`\`\`
+Execute os comandos abaixo no checkout local:
+
+- **Formatação:** cargo fmt --all -- --check
+- **Testes:** cargo test --workspace --all-targets
+- **Clippy:** cargo clippy --workspace --all-targets -- -D warnings
+- **WASM:** rustup target add wasm32-unknown-unknown e depois cargo check --workspace --target wasm32-unknown-unknown
+- **Demo headless:** cargo run -p bananabread-core --example headless_demo
 
 O core não depende de Bevy, SDL, wgpu, browser ou qualquer runtime gráfico. A escolha da camada 3D permanece aberta e está documentada em [renderer-evaluation.md](docs/renderer-evaluation.md).
