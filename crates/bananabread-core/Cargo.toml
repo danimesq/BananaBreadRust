@@ -1,0 +1,10 @@
+[package]
+name = "bananabread-core"
+version = "0.1.0"
+edition = "2021"
+description = "Headless deterministic gameplay core for BananaBreadRust"
+license = "MIT"
+
+[lib]
+name = "bananabread_core"
+path = "src/lib.rs"
