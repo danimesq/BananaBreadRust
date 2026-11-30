@@ -64,9 +64,9 @@ BananaBreadRust deve aplicar a mesma separação entre **fonte normativa por ass
 
 Criar conforme a pesquisa produzir evidência suficiente, sem preencher documentos com suposições:
 
-- \`source-inventory.md\` — revisões, diretórios, entry points e dependências.
-- \`comparative-analysis.md\` — BananaBread × Sour × upstream Cube 2, por subsistema.
-- \`evidence-and-open-questions.md\` — fatos, hipóteses, divergências, confiança e validações pendentes.
-- \`asset-provenance-and-licenses.md\` — origem e licença de código, mapas, modelos, texturas, áudio e fontes.
+- **source-inventory.md** — revisões, diretórios, entry points e dependências.
+- **comparative-analysis.md** — BananaBread × Sour × upstream Cube 2, por subsistema.
+- **evidence-and-open-questions.md** — fatos, hipóteses, divergências, confiança e validações pendentes.
+- **asset-provenance-and-licenses.md** — origem e licença de código, mapas, modelos, texturas, áudio e fontes.
 
 A arquitetura Rust e o estado atual do core estão descritos em [rust-architecture.md](rust-architecture.md). A decisão de renderer é acompanhada separadamente em [renderer-evaluation.md](renderer-evaluation.md).
