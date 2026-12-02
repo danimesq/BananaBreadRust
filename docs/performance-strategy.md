@@ -78,6 +78,32 @@ Its steady-state build is O(M + A), where A is the number of occupied cells, and
 
 The benchmark compares four complete frame strategies: the source-style direct-mapped cache, sparse sorted index, dense CSR grid, and generation-stamped direct-address buckets. It records the source-cache hits/misses/hash slots for each query sequence, verifies exact ordered candidate IDs for all queried cells before timing, and includes each index's rebuild cost. CI runs this matrix as a non-gating diagnostic; hosted-runner numbers are useful for detecting workload shape and crossover points, not for a stable cross-run speed claim.
 
+### First four-way measurement
+
+Run: [GitHub Actions 46798370941](https://github.com/danimesq/BananaBreadRust/actions/runs/46798370941), commit `162b20af70166985f51faf19f86d4fa1b5f19d4e`. Toolchain: rustc 1.100.1, Ubuntu 26.04 x86_64, 4-vCPU AMD EPYC 7763 hosted runner. The following rows use 8,192 live synthetic entities and 512 cell accesses per frame, with 32 distinct randomly distributed cells revisited in the same sequence:
+
+| Map size | Source cache | Sparse sorted | Dense CSR | Generation-stamped |
+|---:|---:|---:|---:|---:|
+| 1,024 | 17.785 ms | 0.501 ms | 0.219 ms | 0.245 ms |
+| 4,096 | 7.031 ms | 0.502 ms | 0.210 ms | 0.265 ms |
+| 16,384 | 2.773 ms | 0.540 ms | 0.272 ms | 0.304 ms |
+| 65,536 | 1.064 ms | 0.504 ms | 0.684 ms | 0.325 ms |
+
+The direct-mapped source cache's access-sequence stats were:
+
+| Map size | Hash slots touched | Cache hits | Cache misses |
+|---:|---:|---:|---:|
+| 1,024 | 7 | 0 | 512 |
+| 4,096 | 20 | 180 | 332 |
+| 16,384 | 27 | 345 | 167 |
+| 65,536 | 31 | 450 | 62 |
+
+This reveals a real design weakness in the source cache: for the smallest world, 32 distinct cells repeatedly evict one another from only 7 of the 1,024 direct-map slots. As the map grid grows, more hash slots become reachable and the original cache behaves much better. The generation-stamped table avoids that aliasing while retaining direct cell addressing. For the largest map and this workload it measured 0.325 ms, versus 1.064 ms for the source-style cache and 0.504 ms for the sparse sorted index.
+
+The crossover matters: with 8,192 entities but only 8 unique cells queried, the source cache was still faster than rebuilding any snapshot index. At 32 unique cells, the generation-stamped index pulled ahead in all four map sizes. Therefore an eventual integrated design should not blindly rebuild every frame. It should account for movement/query volume, or retain a lazy path for low-query frames.
+
+These numbers are one hosted-runner sample, not a stable performance claim. Queries are synthetic and globally scattered rather than generated from actual player traces; entity movement, the source's same-frame update hook, static octree traversal and narrow-phase collision are not included. The result is useful for choosing the next experiment, not for claiming a faster game.
+
 ## Important integration boundary
 
 The first index prototype is **not wired into gameplay**. The source cache has an incremental mid-frame contract: updatedynentcache() inserts an entity into cells after it moves, while stale entries may remain as conservative extra candidates until the next frame. A read-only CSR index does not implement that behavior.
