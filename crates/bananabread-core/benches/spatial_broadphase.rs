@@ -186,12 +186,23 @@ fn main() {
             let mut index =
                 SpatialIndex2D::new(CELL_SIZE).expect("positive benchmark cell size");
 
-            // Check exact broad-phase candidate counts before timing either path.
-            let source_candidates = source_frame(&mut source_cache, &entities, &queries);
-            let index_candidates = indexed_frame(&mut index, &entities, &queries);
+            // Compare the exact candidate IDs before timing either path.
+            source_cache.begin_frame();
+            index.rebuild(&entities).expect("benchmark scene fits in memory");
+            for &(cell_x, cell_y) in &queries {
+                assert_eq!(
+                    source_cache.query_cell(&entities, cell_x, cell_y),
+                    index.query_cell(cell_x, cell_y),
+                    "candidate IDs differ for {entity_count} entities at cell ({cell_x}, {cell_y})"
+                );
+            }
+
+            // The timed paths also consume candidate IDs, not just bucket lengths.
+            let source_checksum = source_frame(&mut source_cache, &entities, &queries);
+            let index_checksum = indexed_frame(&mut index, &entities, &queries);
             assert_eq!(
-                source_candidates, index_candidates,
-                "candidate count differs for {entity_count} entities and {query_count} queries"
+                source_checksum, index_checksum,
+                "candidate checksums differ for {entity_count} entities and {query_count} queries"
             );
 
             let source_time =
