@@ -37,6 +37,16 @@ jobs:
       - name: Compile spatial broad-phase benchmark
         run: cargo bench --package bananabread-core --bench spatial_broadphase --no-run
 
+      # Diagnostic only: hosted-runner timings are recorded, never used as a CI gate.
+      - name: Record benchmark runner
+        run: |
+          rustc --version --verbose
+          uname -a
+          lscpu | grep -E 'Model name|CPU\(s\)|Architecture'
+
+      - name: Run synthetic broad-phase benchmark (non-gating)
+        run: cargo bench --package bananabread-core --bench spatial_broadphase
+
       - name: Check core WebAssembly compilation
         run: cargo check --package bananabread-core --target wasm32-unknown-unknown
 
