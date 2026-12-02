@@ -1,0 +1,622 @@
+//! Deterministic 3D movement traces comparing the source-style cache with
+//! the adaptive broad phase.
+//!
+//! The trace fixture includes a recursive static AABB octree, exact AABB and
+//! circular dynamic narrow-phase tests, per-physics-step movement, ten spatial
+//! subdivisions, collision projection and the source's bounded retry loop.
+//!
+//! This is a complete trace for the deliberately small fixture physics model.
+//! It is NOT a bit-for-bit reproduction of Sour's original octree clip planes,
+//! MPR/ellipse collision routines, floor/step-up state machine, or game callback
+//! dynentcollide(). Those require the full original engine and game fixtures.
+
+mod support;
+
+use bananabread_core::spatial::{Aabb2i32, EntityId};
+use bananabread_core::spatial_runtime::{
+    AdaptiveDynEntCache, BroadPhaseConfig, DynamicEntity, SpatialLayout,
+};
+use std::collections::{HashMap, HashSet};
+use support::{bounds, SourceDynEntCache};
+
+const WORLD_SIZE: i32 = 16_384;
+const PHYS_STEPS: u32 = 4;
+const MOVERES: u32 = 10;
+const PLAYER_RADIUS: i32 = 100;
+const PLAYER_EYEHEIGHT: i32 = 180;
+const PLAYER_ABOVEEYE: i32 = 180;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Box3 {
+    min: [i32; 3],
+    max: [i32; 3],
+}
+
+impl Box3 {
+    fn intersects(self, other: Self) -> bool {
+        (0..3).all(|axis| self.max[axis] > other.min[axis] && self.min[axis] < other.max[axis])
+    }
+}
+
+#[derive(Debug)]
+enum OctreeKind {
+    Empty,
+    Solid,
+    Branch(Vec<OctreeNode>),
+}
+
+#[derive(Debug)]
+struct OctreeNode {
+    bounds: Box3,
+    kind: OctreeKind,
+}
+
+#[derive(Debug)]
+struct StaticOctree {
+    root: OctreeNode,
+}
+
+impl StaticOctree {
+    fn new(world_size: i32, solid_cells: &[(i32, i32, i32)]) -> Self {
+        let solid_cells: HashSet<_> = solid_cells.iter().copied().collect();
+        let root_bounds = Box3 {
+            min: [0, 0, 0],
+            max: [world_size, world_size, world_size],
+        };
+        Self {
+            root: Self::build_node(root_bounds, 4, world_size / 16, &solid_cells),
+        }
+    }
+
+    fn empty(world_size: i32) -> Self {
+        Self::new(world_size, &[])
+    }
+
+    fn build_node(
+        bounds: Box3,
+        depth: u32,
+        leaf_size: i32,
+        solid_cells: &HashSet<(i32, i32, i32)>,
+    ) -> OctreeNode {
+        let contains_solid = solid_cells.iter().any(|&(x, y, z)| {
+            let cell = Box3 {
+                min: [x * leaf_size, y * leaf_size, z * leaf_size],
+                max: [
+                    (x + 1) * leaf_size,
+                    (y + 1) * leaf_size,
+                    (z + 1) * leaf_size,
+                ],
+            };
+            bounds.intersects(cell)
+        });
+
+        if !contains_solid {
+            return OctreeNode {
+                bounds,
+                kind: OctreeKind::Empty,
+            };
+        }
+
+        if depth == 0 {
+            return OctreeNode {
+                bounds,
+                kind: OctreeKind::Solid,
+            };
+        }
+
+        let half = (bounds.max[0] - bounds.min[0]) / 2;
+        let mut children = Vec::with_capacity(8);
+        for child in 0..8 {
+            let min = [
+                bounds.min[0] + if child & 1 != 0 { half } else { 0 },
+                bounds.min[1] + if child & 2 != 0 { half } else { 0 },
+                bounds.min[2] + if child & 4 != 0 { half } else { 0 },
+            ];
+            let child_bounds = Box3 {
+                min,
+                max: [min[0] + half, min[1] + half, min[2] + half],
+            };
+            children.push(Self::build_node(
+                child_bounds,
+                depth - 1,
+                leaf_size,
+                solid_cells,
+            ));
+        }
+
+        OctreeNode {
+            bounds,
+            kind: OctreeKind::Branch(children),
+        }
+    }
+
+    fn collide(&self, body: Box3) -> (Option<[i32; 3]>, u32) {
+        let mut visits = 0;
+        let contact = Self::visit(&self.root, body, &mut visits);
+        (contact, visits)
+    }
+
+    fn visit(node: &OctreeNode, body: Box3, visits: &mut u32) -> Option<[i32; 3]> {
+        *visits += 1;
+        if !node.bounds.intersects(body) {
+            return None;
+        }
+
+        match &node.kind {
+            OctreeKind::Empty => None,
+            OctreeKind::Solid => Some(contact_normal(body, node.bounds)),
+            OctreeKind::Branch(children) => {
+                for child in children {
+                    if let Some(normal) = Self::visit(child, body, visits) {
+                        return Some(normal);
+                    }
+                }
+                None
+            }
+        }
+    }
+}
+
+fn contact_normal(body: Box3, obstacle: Box3) -> [i32; 3] {
+    let mut best_axis = 0;
+    let mut best_overlap = i32::MAX;
+
+    for axis in 0..3 {
+        let overlap = body.max[axis].min(obstacle.max[axis])
+            - body.min[axis].max(obstacle.min[axis]);
+        if overlap < best_overlap {
+            best_overlap = overlap;
+            best_axis = axis;
+        }
+    }
+
+    let body_center_twice = body.min[best_axis] + body.max[best_axis];
+    let obstacle_center_twice = obstacle.min[best_axis] + obstacle.max[best_axis];
+    let mut normal = [0; 3];
+    normal[best_axis] = if body_center_twice < obstacle_center_twice {
+        -1
+    } else {
+        1
+    };
+    normal
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Body {
+    id: EntityId,
+    position: [i32; 3],
+    radius: i32,
+    eyeheight: i32,
+    aboveeye: i32,
+    alive: bool,
+}
+
+impl Body {
+    fn bounds3(self) -> Box3 {
+        Box3 {
+            min: [
+                self.position[0] - self.radius,
+                self.position[1] - self.radius,
+                self.position[2] - self.eyeheight,
+            ],
+            max: [
+                self.position[0] + self.radius,
+                self.position[1] + self.radius,
+                self.position[2] + self.aboveeye,
+            ],
+        }
+    }
+
+    fn bounds2(self) -> Aabb2i32 {
+        bounds(
+            self.position[0] - self.radius,
+            self.position[1] - self.radius,
+            self.position[0] + self.radius,
+            self.position[1] + self.radius,
+        )
+    }
+
+    fn dynamic(self) -> DynamicEntity {
+        DynamicEntity::new(self.id, self.bounds2(), self.alive)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Contact {
+    Static,
+    Dynamic(EntityId),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct TraceEvent {
+    physics_step: u32,
+    substep: u32,
+    attempt: u32,
+    position: [i32; 3],
+    direction: [i32; 3],
+    contact: Option<Contact>,
+    octree_nodes_visited: u32,
+    dynamic_candidates_examined: u32,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct PhysicsTrace {
+    final_position: [i32; 3],
+    events: Vec<TraceEvent>,
+    static_contacts: u32,
+    dynamic_contacts: u32,
+    total_octree_nodes_visited: u64,
+    total_dynamic_candidates_examined: u64,
+}
+
+trait CandidateCache {
+    fn begin_frame(&mut self);
+    fn query_cell(&mut self, x: i32, y: i32) -> Vec<EntityId>;
+    fn update_entity(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool);
+}
+
+impl CandidateCache for SourceDynEntCache {
+    fn begin_frame(&mut self) {
+        SourceDynEntCache::begin_frame(self);
+    }
+
+    fn query_cell(&mut self, x: i32, y: i32) -> Vec<EntityId> {
+        SourceDynEntCache::query_cell(self, x, y)
+    }
+
+    fn update_entity(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool) {
+        SourceDynEntCache::update_entity(self, id, bounds, alive);
+    }
+}
+
+struct AdaptiveCache(AdaptiveDynEntCache);
+
+impl CandidateCache for AdaptiveCache {
+    fn begin_frame(&mut self) {
+        self.0.begin_frame();
+    }
+
+    fn query_cell(&mut self, x: i32, y: i32) -> Vec<EntityId> {
+        self.0
+            .query_cell(x, y)
+            .expect("adaptive cell query must succeed")
+            .to_vec()
+    }
+
+    fn update_entity(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool) {
+        self.0
+            .update_entity(id, bounds, alive)
+            .expect("moved entity must be known");
+    }
+}
+
+fn dynamic_contact(
+    body: Body,
+    bodies: &[Body],
+    body_order: &HashMap<EntityId, usize>,
+    cache: &mut impl CandidateCache,
+    cell_size: i32,
+    grid_width: i32,
+    grid_height: i32,
+) -> (Option<(Contact, [i32; 3])>, u32) {
+    let Some((min_x, min_y, max_x, max_y)) =
+        body.bounds2()
+            .source_update_cell_range(cell_size, grid_width, grid_height)
+    else {
+        return (None, 0);
+    };
+
+    let mut examined = 0;
+
+    // Sour's loopdynentcache walks X cells outside and Y cells inside.
+    for cell_x in min_x..=max_x {
+        for cell_y in min_y..=max_y {
+            for candidate_id in cache.query_cell(cell_x, cell_y) {
+                if candidate_id == body.id {
+                    continue;
+                }
+
+                let Some(&order) = body_order.get(&candidate_id) else {
+                    continue;
+                };
+                let other = bodies[order];
+                if !other.alive {
+                    continue;
+                }
+                examined += 1;
+
+                let dx = body.position[0] - other.position[0];
+                let dy = body.position[1] - other.position[1];
+                let combined_radius = body.radius + other.radius;
+                let horizontal_overlap = i64::from(dx) * i64::from(dx)
+                    + i64::from(dy) * i64::from(dy)
+                    < i64::from(combined_radius) * i64::from(combined_radius);
+                let vertical_overlap = body.position[2] + body.aboveeye
+                    > other.position[2] - other.eyeheight
+                    && body.position[2] - body.eyeheight
+                        < other.position[2] + other.aboveeye;
+
+                if horizontal_overlap && vertical_overlap {
+                    let normal = if dx.abs() >= dy.abs() {
+                        [if dx < 0 { -1 } else { 1 }, 0, 0]
+                    } else {
+                        [0, if dy < 0 { -1 } else { 1 }, 0]
+                    };
+                    return (Some((Contact::Dynamic(candidate_id), normal)), examined);
+                }
+            }
+        }
+    }
+
+    (None, examined)
+}
+
+fn run_trace(
+    mut cache: impl CandidateCache,
+    mut bodies: Vec<Body>,
+    octree: &StaticOctree,
+    world_size: i32,
+    cell_size: i32,
+) -> PhysicsTrace {
+    let body_order: HashMap<_, _> = bodies
+        .iter()
+        .enumerate()
+        .map(|(order, body)| (body.id, order))
+        .collect();
+    let player_id = bodies[0].id;
+    let player_order = body_order[&player_id];
+    let grid_width = world_size / cell_size;
+    let grid_height = grid_width;
+    let per_physics_step = world_size / 16;
+    let per_substep = per_physics_step / MOVERES as i32;
+
+    let mut events = Vec::new();
+    let mut static_contacts = 0;
+    let mut dynamic_contacts = 0;
+    let mut total_octree_nodes_visited = 0_u64;
+    let mut total_dynamic_candidates_examined = 0_u64;
+
+    // physicsframe() invalidates once; several nominal 5 ms steps can execute
+    // under this same dynamic-cache generation.
+    cache.begin_frame();
+
+    for physics_step in 0..PHYS_STEPS {
+        let mut direction = [per_substep, 0, 0];
+        let mut substep = 0;
+        let mut collisions = 0;
+        let mut attempt = 0;
+
+        while substep < MOVERES {
+            attempt += 1;
+            let old_position = bodies[player_order].position;
+            for axis in 0..3 {
+                bodies[player_order].position[axis] += direction[axis];
+            }
+
+            let moved_body = bodies[player_order];
+            let (static_normal, octree_visits) = octree.collide(moved_body.bounds3());
+            total_octree_nodes_visited += u64::from(octree_visits);
+
+            // Mirrors collide(): static octree collision short-circuits the
+            // dynamic-player broad phase when a static contact is found.
+            let (contact, dynamic_examined) = if let Some(normal) = static_normal {
+                (Some((Contact::Static, normal)), 0)
+            } else {
+                dynamic_contact(
+                    moved_body,
+                    &bodies,
+                    &body_order,
+                    &mut cache,
+                    cell_size,
+                    grid_width,
+                    grid_height,
+                )
+            };
+            total_dynamic_candidates_examined += u64::from(dynamic_examined);
+
+            if let Some((kind, normal)) = contact {
+                bodies[player_order].position = old_position;
+                let dot = direction[0] * normal[0]
+                    + direction[1] * normal[1]
+                    + direction[2] * normal[2];
+                for axis in 0..3 {
+                    direction[axis] -= normal[axis] * dot;
+                }
+
+                match kind {
+                    Contact::Static => static_contacts += 1,
+                    Contact::Dynamic(_) => dynamic_contacts += 1,
+                }
+
+                events.push(TraceEvent {
+                    physics_step,
+                    substep,
+                    attempt,
+                    position: bodies[player_order].position,
+                    direction,
+                    contact: Some(kind),
+                    octree_nodes_visited: octree_visits,
+                    dynamic_candidates_examined: dynamic_examined,
+                });
+
+                // Mirrors moveplayer's discrete-step retry:
+                // a failed move repeats this substep until five collisions
+                // have been counted for the current 5 ms physics step.
+                collisions += 1;
+                if collisions < 5 {
+                    continue;
+                }
+                substep += 1;
+            } else {
+                events.push(TraceEvent {
+                    physics_step,
+                    substep,
+                    attempt,
+                    position: bodies[player_order].position,
+                    direction,
+                    contact: None,
+                    octree_nodes_visited: octree_visits,
+                    dynamic_candidates_examined: dynamic_examined,
+                });
+                substep += 1;
+            }
+        }
+
+        // moveplayer() updates the dynamic cache after all moveres subdivisions
+        // for this nominal physics step, and only while the entity is alive.
+        let player = bodies[player_order];
+        if player.alive {
+            cache.update_entity(player_id, player.bounds2(), true);
+        }
+    }
+
+    PhysicsTrace {
+        final_position: bodies[player_order].position,
+        events,
+        static_contacts,
+        dynamic_contacts,
+        total_octree_nodes_visited,
+        total_dynamic_candidates_examined,
+    }
+}
+
+fn run_against_all_layouts(
+    bodies: Vec<Body>,
+    octree: &StaticOctree,
+    cell_size: i32,
+) -> (SpatialLayout, PhysicsTrace) {
+    let entities: Vec<_> = bodies.iter().copied().map(Body::dynamic).collect();
+    let world_width = WORLD_SIZE / cell_size;
+    let config = BroadPhaseConfig {
+        build_after_cache_misses: 1,
+        ..BroadPhaseConfig::default()
+    };
+
+    let mut source = SourceDynEntCache::new(
+        cell_size,
+        world_width,
+        world_width,
+        &entities,
+    );
+    let source_trace = run_trace(
+        &mut source,
+        bodies.clone(),
+        octree,
+        WORLD_SIZE,
+        cell_size,
+    );
+
+    let adaptive = AdaptiveDynEntCache::with_config(
+        cell_size,
+        world_width,
+        world_width,
+        &entities,
+        config,
+    )
+    .expect("adaptive broad phase should initialize");
+    let layout = adaptive.layout();
+    let adaptive_trace = run_trace(
+        AdaptiveCache(adaptive),
+        bodies,
+        octree,
+        WORLD_SIZE,
+        cell_size,
+    );
+
+    assert_eq!(
+        adaptive_trace, source_trace,
+        "full physics trace differed for {layout:?} with cell size {cell_size}"
+    );
+
+    (layout, adaptive_trace)
+}
+
+fn player_at(id: u32, x: i32, y: i32, z: i32) -> Body {
+    Body {
+        id: EntityId(id),
+        position: [x, y, z],
+        radius: PLAYER_RADIUS,
+        eyeheight: PLAYER_EYEHEIGHT,
+        aboveeye: PLAYER_ABOVEEYE,
+        alive: true,
+    }
+}
+
+#[test]
+fn static_octree_contacts_and_movement_substeps_match_for_all_layouts() {
+    // One solid leaf in a four-level AABB octree. The player travels along +X
+    // through the leaf, hits the wall, projects the remaining movement, and
+    // retries the failed spatial subdivision.
+    let leaf_size = WORLD_SIZE / 16;
+    let octree = StaticOctree::new(WORLD_SIZE, &[(4, 2, 2)]);
+    let player = player_at(
+        100,
+        WORLD_SIZE / 16,
+        2 * leaf_size + leaf_size / 2,
+        2 * leaf_size + leaf_size / 2,
+    );
+
+    for cell_size in [128, 32, 8] {
+        let (layout, trace) = run_against_all_layouts(vec![player], &octree, cell_size);
+        match cell_size {
+            128 => assert_eq!(layout, SpatialLayout::DenseCsr),
+            32 => assert_eq!(layout, SpatialLayout::GenerationStamped),
+            8 => assert_eq!(layout, SpatialLayout::SparseSorted),
+            _ => unreachable!(),
+        }
+
+        assert!(trace.static_contacts > 0);
+        assert_eq!(trace.dynamic_contacts, 0);
+        assert!(trace.total_octree_nodes_visited > 0);
+        assert!(trace.events.iter().any(|event| event.attempt > 1));
+        assert!(trace
+            .events
+            .iter()
+            .any(|event| event.contact == Some(Contact::Static)));
+    }
+}
+
+#[test]
+fn dynamic_collision_candidate_order_and_incremental_updates_match_for_all_layouts() {
+    let octree = StaticOctree::empty(WORLD_SIZE);
+    let player = player_at(
+        100,
+        WORLD_SIZE / 16,
+        WORLD_SIZE / 8,
+        WORLD_SIZE / 8,
+    );
+    // Deliberately non-monotonic IDs. The first dynamic candidate in source
+    // iteration order must win even though its numeric ID is larger.
+    let first_target = player_at(
+        700,
+        WORLD_SIZE / 4,
+        WORLD_SIZE / 8,
+        WORLD_SIZE / 8,
+    );
+    let second_target = player_at(
+        4,
+        WORLD_SIZE / 4,
+        WORLD_SIZE / 8,
+        WORLD_SIZE / 8,
+    );
+
+    for cell_size in [128, 32, 8] {
+        let (layout, trace) =
+            run_against_all_layouts(vec![player, first_target, second_target], &octree, cell_size);
+        match cell_size {
+            128 => assert_eq!(layout, SpatialLayout::DenseCsr),
+            32 => assert_eq!(layout, SpatialLayout::GenerationStamped),
+            8 => assert_eq!(layout, SpatialLayout::SparseSorted),
+            _ => unreachable!(),
+        }
+
+        assert!(trace.dynamic_contacts > 0);
+        assert_eq!(trace.static_contacts, 0);
+        assert!(trace.total_octree_nodes_visited > 0);
+        assert!(trace.total_dynamic_candidates_examined > 0);
+        assert!(trace.events.iter().any(|event| {
+            event.contact == Some(Contact::Dynamic(EntityId(700)))
+        }));
+        assert!(trace.events.iter().any(|event| event.attempt > 1));
+    }
+}
