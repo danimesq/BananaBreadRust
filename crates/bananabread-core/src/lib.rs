@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod spatial;
+pub mod spatial_dense;
 
 use core::fmt;
 
