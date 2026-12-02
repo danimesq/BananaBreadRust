@@ -5,6 +5,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod spatial;
+
 use core::fmt;
 
 /// The simulation advances at this fixed rate.
