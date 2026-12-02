@@ -68,32 +68,21 @@ impl SourceDynEntCache {
     /// Mirrors the source cache: a miss scans all alive entities in source
     /// iteration order, and a hit returns the frozen candidate vector.
     pub fn query_cell(&mut self, cell_x: i32, cell_y: i32) -> Vec<EntityId> {
-        if cell_x < 0
-            || cell_y < 0
-            || cell_x >= self.grid_width
-            || cell_y >= self.grid_height
-        {
+        if cell_x < 0 || cell_y < 0 || cell_x >= self.grid_width || cell_y >= self.grid_height {
             return Vec::new();
         }
 
         let slot_index = source_dynent_hash(cell_x, cell_y);
         let slot = &mut self.slots[slot_index];
 
-        if slot.cell_x != cell_x
-            || slot.cell_y != cell_y
-            || slot.generation != self.generation
-        {
+        if slot.cell_x != cell_x || slot.cell_y != cell_y || slot.generation != self.generation {
             slot.cell_x = cell_x;
             slot.cell_y = cell_y;
             slot.generation = self.generation;
             slot.entity_ids.clear();
 
             for entity in &self.entities {
-                if entity.alive
-                    && entity
-                        .bounds
-                        .overlaps_cell(cell_x, cell_y, self.cell_size)
-                {
+                if entity.alive && entity.bounds.overlaps_cell(cell_x, cell_y, self.cell_size) {
                     slot.entity_ids.push(entity.id);
                 }
             }
