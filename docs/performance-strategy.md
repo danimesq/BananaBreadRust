@@ -100,7 +100,17 @@ The direct-mapped source cache's access-sequence stats were:
 
 This reveals a real design weakness in the source cache: for the smallest world, 32 distinct cells repeatedly evict one another from only 7 of the 1,024 direct-map slots. As the map grid grows, more hash slots become reachable and the original cache behaves much better. The generation-stamped table avoids that aliasing while retaining direct cell addressing. For the largest map and this workload it measured 0.325 ms, versus 1.064 ms for the source-style cache and 0.504 ms for the sparse sorted index.
 
-The crossover matters: with 8,192 entities but only 8 unique cells queried, the source cache was still faster than rebuilding any snapshot index. At 32 unique cells, the generation-stamped index pulled ahead in all four map sizes. Therefore an eventual integrated design should not blindly rebuild every frame. It should account for movement/query volume, or retain a lazy path for low-query frames.
+The crossover is visible before the 512-access case. With 8,192 entities, these are the source and generation-stamped costs for 8 versus 32 unique cells:
+
+| Map size | Source, 8 cells | Stamped, 8 cells | Source, 32 cells | Stamped, 32 cells |
+|---:|---:|---:|---:|---:|
+| 1,024 | 223.270 µs | 250.280 µs | 1.110 ms | 220.936 µs |
+| 4,096 | 149.124 µs | 235.194 µs | 755.489 µs | 251.693 µs |
+| 16,384 | 133.302 µs | 295.022 µs | 709.340 µs | 302.820 µs |
+| 65,536 | 143.098 µs | 321.011 µs | 686.131 µs | 320.524 µs |
+
+At 8 unique cells, rebuilding is still wasteful. At 32 unique cells, the index wins in all four tested maps. The likely future design is therefore adaptive: keep a cheap lazy path when a frame touches few cells, and build/use the broad phase when observed movement/query volume justifies it. This remains a hypothesis until same-frame entity updates are implemented and benchmarked.
+
 
 These numbers are one hosted-runner sample, not a stable performance claim. Queries are synthetic and globally scattered rather than generated from actual player traces; entity movement, the source's same-frame update hook, static octree traversal and narrow-phase collision are not included. The result is useful for choosing the next experiment, not for claiming a faster game.
 
