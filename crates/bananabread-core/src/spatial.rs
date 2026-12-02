@@ -9,7 +9,9 @@ use core::fmt;
 
 /// Stable, dense identifier supplied by the owning entity store.
 ///
-/// IDs must be unique within one call to SpatialIndex2D::rebuild.
+/// IDs must be unique within one call to SpatialIndex2D::rebuild. When
+/// preserving an existing collision loop, assign IDs in that loop's entity
+/// iteration order because the first reported contact may be order-sensitive.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct EntityId(pub u32);
 
@@ -137,6 +139,8 @@ impl std::error::Error for SpatialIndexError {}
 /// This prototype does not yet implement the source engine's mid-frame
 /// updatedynentcache behavior. Rebuild it when positions change, or add an
 /// incremental overlay before integrating it into the sequential physics loop.
+/// Base IDs must preserve the source entity iteration order; a moved-entity
+/// overlay must preserve the source's append order within each frame.
 #[derive(Debug)]
 pub struct SpatialIndex2D {
     cell_size: i32,
