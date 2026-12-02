@@ -78,6 +78,41 @@ impl Aabb2i32 {
             (self.max_y_exclusive - 1).div_euclid(cell_size),
         )
     }
+
+    /// Mirrors the source engine's update loop, whose maximum cell is inclusive.
+    ///
+    /// The initial cache fill uses strict half-open AABB overlap. The source's
+    /// update hook instead computes int(position + radius) and shifts that
+    /// coordinate, so an exact maximum cell edge may conservatively append the
+    /// entity to the adjacent cached cell.
+    pub(crate) fn source_update_cell_range(
+        &self,
+        cell_size: i32,
+        grid_width: i32,
+        grid_height: i32,
+    ) -> Option<(i32, i32, i32, i32)> {
+        if cell_size <= 0 || grid_width <= 0 || grid_height <= 0 {
+            return None;
+        }
+
+        let world_max_x = i64::from(grid_width) * i64::from(cell_size) - 1;
+        let world_max_y = i64::from(grid_height) * i64::from(cell_size) - 1;
+        let min_x = i64::from(self.min_x).max(0);
+        let min_y = i64::from(self.min_y).max(0);
+        let max_x = i64::from(self.max_x_exclusive).min(world_max_x);
+        let max_y = i64::from(self.max_y_exclusive).min(world_max_y);
+
+        if min_x > max_x || min_y > max_y {
+            return None;
+        }
+
+        Some((
+            (min_x / i64::from(cell_size)) as i32,
+            (min_y / i64::from(cell_size)) as i32,
+            (max_x / i64::from(cell_size)) as i32,
+            (max_y / i64::from(cell_size)) as i32,
+        ))
+    }
 }
 
 /// One eligible dynamic entity's conservative broad-phase bounds.
@@ -95,6 +130,7 @@ pub struct SpatialEntity {
 #[derive(Clone, Copy, Debug)]
 struct CellEntry {
     key: u64,
+    source_order: usize,
     entity_id: EntityId,
 }
 
@@ -142,9 +178,8 @@ impl std::error::Error for SpatialIndexError {}
 /// The index is deliberately a broad phase: callers must still perform the
 /// original exact distance/shape test on the returned candidates.
 ///
-/// This prototype does not yet implement the source engine's mid-frame
-/// updatedynentcache behavior. Rebuild it when positions change, or add an
-/// incremental overlay before integrating it into the sequential physics loop.
+/// This immutable snapshot does not implement mid-frame updates by itself.
+/// The adaptive runtime adds the source-compatible incremental cache and overlay.
 /// Base IDs must preserve the source entity iteration order; a moved-entity
 /// overlay must preserve the source's append order within each frame.
 #[derive(Debug)]
@@ -206,21 +241,23 @@ impl SpatialIndex2D {
             .try_reserve(membership_count)
             .map_err(|_| SpatialIndexError::AllocationFailed)?;
 
-        for entity in entities {
+        for (source_order, entity) in entities.iter().enumerate() {
             let (min_x, min_y, max_x, max_y) = entity.bounds.cell_range(self.cell_size);
             for cell_y in min_y..=max_y {
                 for cell_x in min_x..=max_x {
                     self.scratch.push(CellEntry {
                         key: cell_key(cell_x, cell_y),
+                        source_order,
                         entity_id: entity.id,
                     });
                 }
             }
         }
 
-        // Sorting by key and then stable entity ID gives deterministic buckets.
+        // Collision outcomes can depend on the first candidate examined, so
+        // preserve the source engine's entity iteration order within each cell.
         self.scratch
-            .sort_unstable_by_key(|entry| (entry.key, entry.entity_id.0));
+            .sort_unstable_by_key(|entry| (entry.key, entry.source_order));
 
         let mut cursor = 0;
         while cursor < self.scratch.len() {
@@ -244,7 +281,7 @@ impl SpatialIndex2D {
 
     /// Returns the entity IDs whose bounds overlap the requested cell.
     ///
-    /// The returned slice is sorted by EntityId and remains valid until the
+    /// The returned slice preserves input order and remains valid until the
     /// next mutable operation on this index.
     #[must_use]
     pub fn query_cell(&self, cell_x: i32, cell_y: i32) -> &[EntityId] {
@@ -339,7 +376,7 @@ mod tests {
 
         for cell_y in -3..=4 {
             for cell_x in -3..=4 {
-                let mut expected: Vec<_> = entities
+                let expected: Vec<_> = entities
                     .iter()
                     .filter(|entity| {
                         entity
@@ -348,7 +385,6 @@ mod tests {
                     })
                     .map(|entity| entity.id)
                     .collect();
-                expected.sort_unstable();
 
                 assert_eq!(index.query_cell(cell_x, cell_y), expected);
             }
@@ -356,13 +392,13 @@ mod tests {
     }
 
     #[test]
-    fn buckets_are_sorted_by_entity_id_not_input_order() {
+    fn buckets_preserve_source_entity_iteration_order() {
         let mut index = SpatialIndex2D::new(64).expect("positive cell size");
         index
             .rebuild(&[entity(8, (1, 1, 2, 2)), entity(2, (3, 3, 4, 4))])
             .expect("bounds fit");
 
-        assert_eq!(index.query_cell(0, 0), &[EntityId(2), EntityId(8)]);
+        assert_eq!(index.query_cell(0, 0), &[EntityId(8), EntityId(2)]);
     }
 
     #[test]
