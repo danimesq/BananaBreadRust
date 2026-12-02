@@ -162,8 +162,8 @@ fn contact_normal(body: Box3, obstacle: Box3) -> [i32; 3] {
     let mut best_overlap = i32::MAX;
 
     for axis in 0..3 {
-        let overlap = body.max[axis].min(obstacle.max[axis])
-            - body.min[axis].max(obstacle.min[axis]);
+        let overlap =
+            body.max[axis].min(obstacle.max[axis]) - body.min[axis].max(obstacle.min[axis]);
         if overlap < best_overlap {
             best_overlap = overlap;
             best_axis = axis;
@@ -333,8 +333,7 @@ fn dynamic_contact(
                     < i64::from(combined_radius) * i64::from(combined_radius);
                 let vertical_overlap = body.position[2] + body.aboveeye
                     > other.position[2] - other.eyeheight
-                    && body.position[2] - body.eyeheight
-                        < other.position[2] + other.aboveeye;
+                    && body.position[2] - body.eyeheight < other.position[2] + other.aboveeye;
 
                 if horizontal_overlap && vertical_overlap {
                     let normal = if dx.abs() >= dy.abs() {
@@ -416,9 +415,8 @@ fn run_trace(
 
             if let Some((kind, normal)) = contact {
                 bodies[player_order].position = old_position;
-                let dot = direction[0] * normal[0]
-                    + direction[1] * normal[1]
-                    + direction[2] * normal[2];
+                let dot =
+                    direction[0] * normal[0] + direction[1] * normal[1] + direction[2] * normal[2];
                 for axis in 0..3 {
                     direction[axis] -= normal[axis] * dot;
                 }
@@ -492,28 +490,12 @@ fn run_against_all_layouts(
         ..BroadPhaseConfig::default()
     };
 
-    let mut source = SourceDynEntCache::new(
-        cell_size,
-        world_width,
-        world_width,
-        &entities,
-    );
-    let source_trace = run_trace(
-        &mut source,
-        bodies.clone(),
-        octree,
-        WORLD_SIZE,
-        cell_size,
-    );
+    let mut source = SourceDynEntCache::new(cell_size, world_width, world_width, &entities);
+    let source_trace = run_trace(&mut source, bodies.clone(), octree, WORLD_SIZE, cell_size);
 
-    let adaptive = AdaptiveDynEntCache::with_config(
-        cell_size,
-        world_width,
-        world_width,
-        &entities,
-        config,
-    )
-    .expect("adaptive broad phase should initialize");
+    let adaptive =
+        AdaptiveDynEntCache::with_config(cell_size, world_width, world_width, &entities, config)
+            .expect("adaptive broad phase should initialize");
     let layout = adaptive.layout();
     let adaptive_trace = run_trace(
         AdaptiveCache(adaptive),
@@ -579,30 +561,18 @@ fn static_octree_contacts_and_movement_substeps_match_for_all_layouts() {
 #[test]
 fn dynamic_collision_candidate_order_and_incremental_updates_match_for_all_layouts() {
     let octree = StaticOctree::empty(WORLD_SIZE);
-    let player = player_at(
-        100,
-        WORLD_SIZE / 16,
-        WORLD_SIZE / 8,
-        WORLD_SIZE / 8,
-    );
+    let player = player_at(100, WORLD_SIZE / 16, WORLD_SIZE / 8, WORLD_SIZE / 8);
     // Deliberately non-monotonic IDs. The first dynamic candidate in source
     // iteration order must win even though its numeric ID is larger.
-    let first_target = player_at(
-        700,
-        WORLD_SIZE / 4,
-        WORLD_SIZE / 8,
-        WORLD_SIZE / 8,
-    );
-    let second_target = player_at(
-        4,
-        WORLD_SIZE / 4,
-        WORLD_SIZE / 8,
-        WORLD_SIZE / 8,
-    );
+    let first_target = player_at(700, WORLD_SIZE / 4, WORLD_SIZE / 8, WORLD_SIZE / 8);
+    let second_target = player_at(4, WORLD_SIZE / 4, WORLD_SIZE / 8, WORLD_SIZE / 8);
 
     for cell_size in [128, 32, 8] {
-        let (layout, trace) =
-            run_against_all_layouts(vec![player, first_target, second_target], &octree, cell_size);
+        let (layout, trace) = run_against_all_layouts(
+            vec![player, first_target, second_target],
+            &octree,
+            cell_size,
+        );
         match cell_size {
             128 => assert_eq!(layout, SpatialLayout::DenseCsr),
             32 => assert_eq!(layout, SpatialLayout::GenerationStamped),
@@ -614,9 +584,10 @@ fn dynamic_collision_candidate_order_and_incremental_updates_match_for_all_layou
         assert_eq!(trace.static_contacts, 0);
         assert!(trace.total_octree_nodes_visited > 0);
         assert!(trace.total_dynamic_candidates_examined > 0);
-        assert!(trace.events.iter().any(|event| {
-            event.contact == Some(Contact::Dynamic(EntityId(700)))
-        }));
+        assert!(trace
+            .events
+            .iter()
+            .any(|event| { event.contact == Some(Contact::Dynamic(EntityId(700))) }));
         assert!(trace.events.iter().any(|event| event.attempt > 1));
     }
 }
