@@ -85,7 +85,7 @@ impl Aabb2i32 {
     /// update hook instead computes int(position + radius) and shifts that
     /// coordinate, so an exact maximum cell edge may conservatively append the
     /// entity to the adjacent cached cell.
-    pub(crate) fn source_update_cell_range(
+    pub fn source_update_cell_range(
         &self,
         cell_size: i32,
         grid_width: i32,
