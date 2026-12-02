@@ -80,7 +80,10 @@ impl Aabb2i32 {
     }
 }
 
-/// One dynamic entity's conservative broad-phase bounds.
+/// One eligible dynamic entity's conservative broad-phase bounds.
+///
+/// Callers must pass only entities that the source collision path considers
+/// alive (CS_ALIVE), and IDs must be unique within the indexed frame.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SpatialEntity {
     /// Unique entity identifier within the indexed frame.
