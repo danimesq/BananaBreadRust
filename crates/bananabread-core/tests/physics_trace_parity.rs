@@ -188,6 +188,14 @@ struct Body {
     radius: i32,
     eyeheight: i32,
     aboveeye: i32,
+    // Sour's default player collision shape is COLLIDE_ELLIPSE. Keep its
+    // per-axis radii and yaw so narrow-phase fixtures use ellipsecollide(),
+    // while radius remains the conservative broad-phase/cache bound.
+    xradius: i32,
+    yradius: i32,
+    yaw_degrees: i32,
+    zmargin: i32,
+    entity_type: u8,
     alive: bool,
 }
 
@@ -290,8 +298,81 @@ impl CandidateCache for AdaptiveCache {
     }
 }
 
+/// Source-level transcription of Sour's COLLIDE_ELLIPSE narrow phase.
+///
+/// The broad phase is still 2D and conservative, as in Sour. This function
+/// reproduces the angle-dependent ellipse radii, vertical separation,
+/// movement-direction gate and contact-normal selection from ellipsecollide().
+fn source_ellipse_contact(body: Body, direction: [i32; 3], other: Body) -> Option<[f32; 3]> {
+    let below = (other.position[2] - other.eyeheight)
+        - (body.position[2] + body.aboveeye);
+    let above = (body.position[2] - body.eyeheight)
+        - (other.position[2] + other.aboveeye);
+    if below >= 0 || above >= 0 {
+        return None;
+    }
+
+    // The source plcollide() call passes a zero center offset for physents.
+    let x = (other.position[0] - body.position[0]) as f32;
+    let y = (other.position[1] - body.position[1]) as f32;
+    let angle = y.atan2(x);
+    let radians_per_degree = std::f32::consts::PI / 180.0;
+    let body_angle = angle - (body.yaw_degrees as f32 + 90.0) * radians_per_degree;
+    let other_angle = angle - (other.yaw_degrees as f32 + 90.0) * radians_per_degree;
+
+    let dx = body.xradius as f32 * body_angle.cos();
+    let dy = body.yradius as f32 * body_angle.sin();
+    let ex = other.xradius as f32 * other_angle.cos();
+    let ey = other.yradius as f32 * other_angle.sin();
+    let distance = (x * x + y * y).sqrt()
+        - (dx * dx + dy * dy).sqrt()
+        - (ex * ex + ey * ey).sqrt();
+
+    if distance >= 0.0 {
+        return None;
+    }
+
+    let direction_is_zero = direction == [0, 0, 0];
+    let moving_into_horizontal_contact =
+        (x * direction[0] as f32 + y * direction[1] as f32) > 0.0;
+
+    if distance > if body.position[2] < other.position[2] { below as f32 } else { above as f32 }
+        && (direction_is_zero || moving_into_horizontal_contact)
+    {
+        let magnitude = (x * x + y * y).sqrt();
+        if magnitude > 0.0 {
+            return Some([-x / magnitude, -y / magnitude, 0.0]);
+        }
+    }
+
+    // Preserve the source's vertical contact gates. ENT_INANIMATE is 2.
+    if body.position[2] < other.position[2] {
+        if direction_is_zero
+            || (direction[2] > 0
+                && (body.entity_type >= 2
+                    || below as f32
+                        >= body.zmargin as f32
+                            - (body.eyeheight + body.aboveeye) as f32 / 4.0))
+        {
+            return Some([0.0, 0.0, -1.0]);
+        }
+    } else if direction_is_zero
+        || (direction[2] < 0
+            && (body.entity_type >= 2
+                || above as f32
+                    >= body.zmargin as f32
+                        - (body.eyeheight + body.aboveeye) as f32 / 3.0))
+    {
+        return Some([0.0, 0.0, 1.0]);
+    }
+
+    // ellipsecollide() increments collideinside but returns false here.
+    None
+}
+
 fn dynamic_contact(
     body: Body,
+    direction: [i32; 3],
     bodies: &[Body],
     body_order: &HashMap<EntityId, usize>,
     cache: &mut impl CandidateCache,
@@ -308,7 +389,7 @@ fn dynamic_contact(
 
     let mut examined = 0;
 
-    // Sour's loopdynentcache walks X cells outside and Y cells inside.
+    // Sour's loopdynentcache visits X cells outside and Y cells inside.
     for cell_x in min_x..=max_x {
         for cell_y in min_y..=max_y {
             for candidate_id in cache.query_cell(cell_x, cell_y) {
@@ -325,23 +406,20 @@ fn dynamic_contact(
                 }
                 examined += 1;
 
-                let dx = body.position[0] - other.position[0];
-                let dy = body.position[1] - other.position[1];
-                let combined_radius = body.radius + other.radius;
-                let horizontal_overlap = i64::from(dx) * i64::from(dx)
-                    + i64::from(dy) * i64::from(dy)
-                    < i64::from(combined_radius) * i64::from(combined_radius);
-                let vertical_overlap = body.position[2] + body.aboveeye
-                    > other.position[2] - other.eyeheight
-                    && body.position[2] - body.eyeheight < other.position[2] + other.aboveeye;
-
-                if horizontal_overlap && vertical_overlap {
-                    let normal = if dx.abs() >= dy.abs() {
-                        [if dx < 0 { -1 } else { 1 }, 0, 0]
-                    } else {
-                        [0, if dy < 0 { -1 } else { 1 }, 0]
-                    };
-                    return (Some((Contact::Dynamic(candidate_id), normal)), examined);
+                if let Some(normal) = source_ellipse_contact(body, direction, other) {
+                    let quantized = normal.map(|component| {
+                        if component > 0.5 {
+                            1
+                        } else if component < -0.5 {
+                            -1
+                        } else {
+                            0
+                        }
+                    });
+                    return (
+                        Some((Contact::Dynamic(candidate_id), quantized)),
+                        examined,
+                    );
                 }
             }
         }
@@ -403,6 +481,7 @@ fn run_trace(
             } else {
                 dynamic_contact(
                     moved_body,
+                    direction,
                     &bodies,
                     &body_order,
                     &mut cache,
@@ -520,10 +599,48 @@ fn player_at(id: u32, x: i32, y: i32, z: i32) -> Body {
         radius: PLAYER_RADIUS,
         eyeheight: PLAYER_EYEHEIGHT,
         aboveeye: PLAYER_ABOVEEYE,
+        xradius: PLAYER_RADIUS,
+        yradius: PLAYER_RADIUS,
+        yaw_degrees: 0,
+        zmargin: 0,
+        entity_type: 0,
         alive: true,
     }
 }
 
+#[test]
+fn source_ellipse_narrow_phase_respects_axis_radii_and_move_direction() {
+    let mover = Body {
+        xradius: 20,
+        yradius: 100,
+        ..player_at(100, 1_000, 1_000, 1_000)
+    };
+    let distant_on_minor_axis = Body {
+        xradius: 80,
+        yradius: 80,
+        ..player_at(700, 1_000, 1_180, 1_000)
+    };
+
+    // At this bearing, Sour's ellipsecollide() projects the mover's xradius.
+    // 20 + 80 is below the 180-unit center separation, despite both entities
+    // having a 100-unit conservative broad-phase radius.
+    assert_eq!(
+        source_ellipse_contact(mover, [0, 1, 0], distant_on_minor_axis),
+        None
+    );
+
+    let close_on_same_axis = Body {
+        position: [1_000, 1_090, 1_000],
+        ..distant_on_minor_axis
+    };
+    assert!(source_ellipse_contact(mover, [0, 1, 0], close_on_same_axis).is_some());
+
+    // The same overlap is not a horizontal collision when motion points away.
+    assert_eq!(
+        source_ellipse_contact(mover, [0, -1, 0], close_on_same_axis),
+        None
+    );
+}
 #[test]
 fn static_octree_contacts_and_movement_substeps_match_for_all_layouts() {
     // One solid leaf in a four-level AABB octree. The player travels along +X
