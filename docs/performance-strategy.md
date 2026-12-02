@@ -49,7 +49,9 @@ This changes the static-snapshot cost shape from repeated global scans on cell m
 - Query: O(log C + K), where C is the number of occupied cells and K is the number of candidates in the requested cell.
 - Storage: O(M + C), retained across rebuilds to reduce recurring allocations.
 
-The benchmark at crates/bananabread-core/benches/spatial_broadphase.rs compares complete frame work, not just lookup time. Its source-style baseline models lazy cell filling, the 1024-slot direct-mapped cache, frame invalidation and candidate-vector reuse. The indexed path includes the full rebuild cost plus all queries. It checks candidate counts before timing.
+The benchmark at crates/bananabread-core/benches/spatial_broadphase.rs compares complete frame work, not just lookup time. Its source-style baseline models lazy cell filling, the 1024-slot direct-mapped cache, frame invalidation and candidate-vector reuse. The indexed path includes the full rebuild cost plus all queries. It checks the exact candidate ID lists before timing.
+
+The scenario matrix covers map sizes 1,024, 4,096, 16,384 and 65,536, which are powers of two within the 10–16 map-scale range exposed by the pinned Sour world code; cell size is 128 world units (the default dynamic-entity grid scale). It varies 128–8,192 entities and 1–512 total cell accesses, with up to 32 distinct cells per frame so repeated accesses exercise the cache-hit path. The source's XOR-based direct-map hash makes collision behavior depend on the map's cell-coordinate range, so a single map size would be misleading.
 
 ## Important integration boundary
 
