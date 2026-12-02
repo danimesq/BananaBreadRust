@@ -196,7 +196,11 @@ fn source_cache_stats(queries: &[(i32, i32)]) -> (usize, usize, usize) {
         }
     }
 
-    (hits, misses, touched.into_iter().filter(|used| *used).count())
+    (
+        hits,
+        misses,
+        touched.into_iter().filter(|used| *used).count(),
+    )
 }
 
 fn median_frame_time(mut run_frame: impl FnMut() -> usize) -> Duration {
