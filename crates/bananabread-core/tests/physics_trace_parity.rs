@@ -490,8 +490,8 @@ fn run_against_all_layouts(
         ..BroadPhaseConfig::default()
     };
 
-    let mut source = SourceDynEntCache::new(cell_size, world_width, world_width, &entities);
-    let source_trace = run_trace(&mut source, bodies.clone(), octree, WORLD_SIZE, cell_size);
+    let source = SourceDynEntCache::new(cell_size, world_width, world_width, &entities);
+    let source_trace = run_trace(source, bodies.clone(), octree, WORLD_SIZE, cell_size);
 
     let adaptive =
         AdaptiveDynEntCache::with_config(cell_size, world_width, world_width, &entities, config)
