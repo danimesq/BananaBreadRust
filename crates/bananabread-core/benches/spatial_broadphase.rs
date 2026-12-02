@@ -1,0 +1,201 @@
+//! Diagnostic benchmark for the Sour-style dynamic-entity cell cache versus
+//! the immutable contiguous spatial-index prototype.
+//!
+//! This deliberately measures the complete per-frame work: the source-style
+//! cache's first lookup per cell and the new index build plus all lookups.
+
+use bananabread_core::spatial::{Aabb2i32, EntityId, SpatialEntity, SpatialIndex2D};
+use std::hint::black_box;
+use std::time::{Duration, Instant};
+
+const CELL_SIZE: i32 = 128;
+const SOURCE_CACHE_SIZE: usize = 1024;
+const FRAMES_PER_SAMPLE: usize = 5;
+const SAMPLE_COUNT: usize = 7;
+
+#[derive(Default)]
+struct CacheSlot {
+    key: u64,
+    generation: u64,
+    entity_ids: Vec<EntityId>,
+}
+
+/// Mirrors the source cache's lazy per-cell scan and 1024-slot direct mapping.
+struct SourceStyleCache {
+    slots: Vec<CacheSlot>,
+    generation: u64,
+}
+
+impl SourceStyleCache {
+    fn new() -> Self {
+        let slots = (0..SOURCE_CACHE_SIZE)
+            .map(|_| CacheSlot::default())
+            .collect();
+        Self {
+            slots,
+            generation: 0,
+        }
+    }
+
+    fn begin_frame(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        if self.generation == 0 {
+            for slot in &mut self.slots {
+                slot.generation = 0;
+            }
+            self.generation = 1;
+        }
+    }
+
+    fn query_cell(
+        &mut self,
+        entities: &[SpatialEntity],
+        cell_x: i32,
+        cell_y: i32,
+    ) -> &[EntityId] {
+        let key = cell_key(cell_x, cell_y);
+        let slot_index = source_hash(cell_x, cell_y);
+        let slot = &mut self.slots[slot_index];
+
+        if slot.generation != self.generation || slot.key != key {
+            slot.key = key;
+            slot.generation = self.generation;
+            slot.entity_ids.clear();
+
+            for entity in entities {
+                if entity.bounds.overlaps_cell(cell_x, cell_y, CELL_SIZE) {
+                    slot.entity_ids.push(entity.id);
+                }
+            }
+            slot.entity_ids.sort_unstable();
+        }
+
+        &slot.entity_ids
+    }
+}
+
+fn source_hash(cell_x: i32, cell_y: i32) -> usize {
+    let mixed = (cell_x as u32 ^ cell_y as u32)
+        .wrapping_shl(5)
+        .wrapping_add((cell_x as u32 ^ cell_y as u32) >> 5);
+    mixed as usize & (SOURCE_CACHE_SIZE - 1)
+}
+
+fn cell_key(cell_x: i32, cell_y: i32) -> u64 {
+    (u64::from(cell_x as u32) << 32) | u64::from(cell_y as u32)
+}
+
+fn next_random(seed: &mut u64) -> u32 {
+    *seed = seed
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    (*seed >> 32) as u32
+}
+
+fn make_entities(count: usize) -> Vec<SpatialEntity> {
+    let mut seed = 0xBADA_55E5_D15C_A11Eu64;
+    (0..count)
+        .map(|index| {
+            let x = (next_random(&mut seed) % 16_384) as i32 - 8_192;
+            let y = (next_random(&mut seed) % 16_384) as i32 - 8_192;
+            let radius = 2 + (next_random(&mut seed) % 30) as i32;
+            SpatialEntity {
+                id: EntityId(u32::try_from(index).expect("benchmark entity ID fits u32")),
+                bounds: Aabb2i32::new(x - radius, y - radius, x + radius + 1, y + radius + 1)
+                    .expect("generated bounds must be non-empty"),
+            }
+        })
+        .collect()
+}
+
+fn make_queries(count: usize) -> Vec<(i32, i32)> {
+    let mut seed = 0x51A7_1A1D_F00D_1234u64;
+    let unique_count = count.min(32);
+    let mut unique = Vec::with_capacity(unique_count);
+
+    for _ in 0..unique_count {
+        let x = (next_random(&mut seed) % 128) as i32 - 64;
+        let y = (next_random(&mut seed) % 128) as i32 - 64;
+        unique.push((x, y));
+    }
+
+    (0..count)
+        .map(|index| unique[index % unique_count])
+        .collect()
+}
+
+fn source_frame(
+    cache: &mut SourceStyleCache,
+    entities: &[SpatialEntity],
+    queries: &[(i32, i32)],
+) -> usize {
+    cache.begin_frame();
+    queries
+        .iter()
+        .map(|&(x, y)| cache.query_cell(entities, x, y).len())
+        .sum()
+}
+
+fn indexed_frame(
+    index: &mut SpatialIndex2D,
+    entities: &[SpatialEntity],
+    queries: &[(i32, i32)],
+) -> usize {
+    index.rebuild(entities).expect("benchmark scene fits in memory");
+    queries
+        .iter()
+        .map(|&(x, y)| index.query_cell(x, y).len())
+        .sum()
+}
+
+fn median_frame_time(mut run_frame: impl FnMut() -> usize) -> Duration {
+    for _ in 0..2 {
+        black_box(run_frame());
+    }
+
+    let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+    for _ in 0..SAMPLE_COUNT {
+        let start = Instant::now();
+        for _ in 0..FRAMES_PER_SAMPLE {
+            black_box(run_frame());
+        }
+        samples.push(start.elapsed() / FRAMES_PER_SAMPLE as u32);
+    }
+
+    samples.sort_unstable();
+    samples[SAMPLE_COUNT / 2]
+}
+
+fn main() {
+    println!("entities,queries,source_ns_per_frame,index_ns_per_frame,speedup");
+
+    for entity_count in [128, 512, 2_048, 8_192] {
+        let entities = make_entities(entity_count);
+
+        for query_count in [1, 8, 32, 128, 512] {
+            let queries = make_queries(query_count);
+            let mut source_cache = SourceStyleCache::new();
+            let mut index =
+                SpatialIndex2D::new(CELL_SIZE).expect("positive benchmark cell size");
+
+            // Check exact broad-phase candidate counts before timing either path.
+            let source_candidates = source_frame(&mut source_cache, &entities, &queries);
+            let index_candidates = indexed_frame(&mut index, &entities, &queries);
+            assert_eq!(
+                source_candidates, index_candidates,
+                "candidate count differs for {entity_count} entities and {query_count} queries"
+            );
+
+            let source_time =
+                median_frame_time(|| source_frame(&mut source_cache, &entities, &queries));
+            let index_time = median_frame_time(|| indexed_frame(&mut index, &entities, &queries));
+            let speedup = source_time.as_secs_f64() / index_time.as_secs_f64();
+
+            println!(
+                "{entity_count},{query_count},{},{},{speedup:.3}",
+                source_time.as_nanos(),
+                index_time.as_nanos()
+            );
+        }
+    }
+}
