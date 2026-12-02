@@ -7,8 +7,9 @@
 - Cargo.toml
 - crates/bananabread-core/Cargo.toml
 - crates/bananabread-core/src/lib.rs
-- crates/bananabread-core/src/spatial.rs (protótipo experimental, fora do loop de gameplay)
-- crates/bananabread-core/benches/spatial_broadphase.rs (benchmark sintético)
+- crates/bananabread-core/src/spatial.rs (índice esparso experimental, fora do loop de gameplay)
+- crates/bananabread-core/src/spatial_dense.rs (grid denso CSR experimental, fora do loop de gameplay)
+- crates/bananabread-core/benches/spatial_broadphase.rs (benchmark sintético comparando cache de referência, índice esparso e grid denso)
 - crates/bananabread-core/examples/headless_demo.rs
 - crates/bananabread-core/tests/source_physics_oracle.rs
 - docs/
@@ -31,7 +32,7 @@ O crate de produção não importa Bevy, wgpu, SDL, APIs do navegador, relógio 
 
 Ele **não** está ligado a `World::step`. O caminho Sour atualiza cache entries incrementalmente depois que entidades se movem no mesmo frame; um snapshot imutável não reproduz essa semântica. Antes da integração, precisamos de um overlay incremental ou buckets mutáveis, além de testes diferenciais que provem que nenhum collider possível desaparece.
 
-`benches/spatial_broadphase.rs` mede o custo completo de rebuild + queries contra o cache lazy de referência modelado em Rust. É um benchmark sintético para descobrir ponto de equilíbrio, não resultado do jogo inteiro. Detalhes em [performance-strategy.md](performance-strategy.md).
+`benches/spatial_broadphase.rs` mede o custo completo de rebuild + queries contra o cache lazy de referência modelado em Rust, comparando os formatos esparso e denso. É um benchmark sintético para descobrir ponto de equilíbrio, não resultado do jogo inteiro. Detalhes em [performance-strategy.md](performance-strategy.md).
 
 ### Oracle de fontes P3
 
