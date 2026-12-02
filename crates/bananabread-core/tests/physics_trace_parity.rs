@@ -294,6 +294,9 @@ struct TraceEvent {
 struct PhysicsTrace {
     final_position: [i32; 3],
     events: Vec<TraceEvent>,
+    // Position updates applied to the remaining entities in source iteration
+    // order after the player mover, within the same physics-cache generation.
+    sequential_entity_updates: Vec<(u32, EntityId, [i32; 3])>,
     static_contacts: u32,
     dynamic_contacts: u32,
     total_octree_nodes_visited: u64,
@@ -497,6 +500,7 @@ fn run_trace(
     let per_substep = per_physics_step / MOVERES as i32;
 
     let mut events = Vec::new();
+    let mut sequential_entity_updates = Vec::new();
     let mut static_contacts = 0;
     let mut dynamic_contacts = 0;
     let mut total_octree_nodes_visited = 0_u64;
@@ -588,17 +592,33 @@ fn run_trace(
             }
         }
 
-        // moveplayer() updates the dynamic cache after all moveres subdivisions
-        // for this nominal physics step, and only while the entity is alive.
+        // Sour updates this entity's cache after all moveres subdivisions
+        // for the nominal step. updateworld then advances later dynamic entities
+        // in source iteration order without changing the frame generation.
         let player = bodies[player_order];
         if player.alive {
             cache.update_entity(player_id, player.bounds2(), true);
+        }
+
+        // Deterministic target motion is intentionally simple: each later
+        // entity advances one additional unit along +Y per nominal step.
+        // Its purpose is to exercise source-compatible sequential cache
+        // updates while the moving player continues querying the same frame.
+        for order in 0..bodies.len() {
+            if order == player_order || !bodies[order].alive {
+                continue;
+            }
+            bodies[order].position[1] += order as i32;
+            let moved = bodies[order];
+            cache.update_entity(moved.id, moved.bounds2(), true);
+            sequential_entity_updates.push((physics_step, moved.id, moved.position));
         }
     }
 
     PhysicsTrace {
         final_position: bodies[player_order].position,
         events,
+        sequential_entity_updates,
         static_contacts,
         dynamic_contacts,
         total_octree_nodes_visited,
@@ -792,6 +812,11 @@ fn dynamic_collision_candidate_order_and_incremental_updates_match_for_all_layou
 
         assert!(trace.dynamic_contacts > 0);
         assert_eq!(trace.static_contacts, 0);
+        assert_eq!(trace.sequential_entity_updates.len(), PHYS_STEPS as usize * 2);
+        assert!(trace
+            .sequential_entity_updates
+            .windows(2)
+            .all(|updates| updates[0].0 <= updates[1].0));
         assert!(trace.total_octree_nodes_visited > 0);
         assert!(trace.total_dynamic_candidates_examined > 0);
         assert!(trace
