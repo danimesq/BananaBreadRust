@@ -169,10 +169,7 @@ impl SpatialIndex2D {
     /// Each entity is inserted into every cell touched by its half-open AABB.
     /// IDs must be unique in entities. Storage capacity is retained between
     /// rebuilds to avoid repeated allocations during steady-state simulation.
-    pub fn rebuild(
-        &mut self,
-        entities: &[SpatialEntity],
-    ) -> Result<(), SpatialIndexError> {
+    pub fn rebuild(&mut self, entities: &[SpatialEntity]) -> Result<(), SpatialIndexError> {
         self.scratch.clear();
         self.entity_ids.clear();
         self.cells.clear();
