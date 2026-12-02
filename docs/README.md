@@ -65,7 +65,7 @@ BananaBreadRust deve aplicar a mesma separação entre **fonte normativa por ass
 
 ## Trabalho de desempenho
 
-O primeiro candidato é o cache espacial de entidades dinâmicas observado em `checkdynentcache()` na revisão Sour fixada. O protótipo Rust usa buckets contíguos ordenados e mede rebuild + consultas contra um modelo do cache lazy original. Ele ainda não implementa `updatedynentcache()` intra-frame e, portanto, não pode substituir o caminho original em gameplay. Ver [performance-strategy.md](performance-strategy.md) para evidências, limites e protocolo de medição.
+O primeiro candidato é o cache espacial de entidades dinâmicas observado em `checkdynentcache()` na revisão Sour fixada. Dois protótipos Rust comparam buckets esparsos ordenados e grid denso CSR, medindo rebuild + consultas contra um modelo do cache lazy original. Nenhum deles implementa `updatedynentcache()` intra-frame ainda e, portanto, nenhum pode substituir o caminho original em gameplay. Ver [performance-strategy.md](performance-strategy.md) para evidências, limites e protocolo de medição.
 
 ## Próximos documentos
 
