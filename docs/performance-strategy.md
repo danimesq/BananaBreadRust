@@ -64,7 +64,19 @@ The map is a finite square and its grid dimensions are known. The second prototy
 
 The build is O(C + M), where C is the number of map cells and M is the number of entity-to-cell memberships. Query is O(1 + K), where K is the number of candidates in the bucket. It makes no per-cell heap allocations and does not comparison-sort memberships. Its trade-off is O(C + M) storage and zero/prefix-sum work across the whole bounded map, even when only a small region is queried. The grid is clipped to the map bounds, and IDs keep the caller's input order.
 
-The benchmark now compares three complete frame strategies: the source-style direct-mapped cache, the sparse sorted index, and the bounded dense CSR grid. It verifies exact ordered candidate IDs for all queried cells before timing. CI runs this matrix as a non-gating diagnostic; hosted-runner numbers are useful for detecting shape/trade-off, not for a stable cross-run speed claim.
+### Third experiment: generation-stamped direct-address buckets
+
+The third prototype in crates/bananabread-core/src/spatial_stamped.rs retains direct-address O(1) cell lookup but avoids touching all C cells on every rebuild:
+
+- Each cell has a compact generation/count/start/cursor header allocated once.
+- A frame generation marks whether the cell belongs to the current snapshot.
+- active_cells records each touched cell only once.
+- Rebuild counts only actual memberships, assigns ranges only to active cells, then fills the contiguous ID array in source entity order.
+- Queries check the generation stamp, so untouched cells are logically empty without clearing the entire table.
+
+Its steady-state build is O(M + A), where A is the number of occupied cells, and query is O(1 + K). The dense header table still costs O(C) memory once, but there is no O(C) per-frame clear or prefix scan. The trade-off is a bounded world and a small fixed header per possible map cell.
+
+The benchmark compares four complete frame strategies: the source-style direct-mapped cache, sparse sorted index, dense CSR grid, and generation-stamped direct-address buckets. It records the source-cache hits/misses/hash slots for each query sequence, verifies exact ordered candidate IDs for all queried cells before timing, and includes each index's rebuild cost. CI runs this matrix as a non-gating diagnostic; hosted-runner numbers are useful for detecting workload shape and crossover points, not for a stable cross-run speed claim.
 
 ## Important integration boundary
 
