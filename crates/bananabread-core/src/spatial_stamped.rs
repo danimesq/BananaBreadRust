@@ -125,13 +125,12 @@ impl StampedSpatialIndex2D {
                 .ok_or(SpatialIndexError::MembershipCountOverflow)?;
         }
 
-        let total_memberships = usize::try_from(next_offset)
-            .map_err(|_| SpatialIndexError::MembershipCountOverflow)?;
+        let total_memberships =
+            usize::try_from(next_offset).map_err(|_| SpatialIndexError::MembershipCountOverflow)?;
         self.entity_ids
             .try_reserve(total_memberships)
             .map_err(|_| SpatialIndexError::AllocationFailed)?;
-        self.entity_ids
-            .resize(total_memberships, EntityId(0));
+        self.entity_ids.resize(total_memberships, EntityId(0));
 
         // Pass two: fill buckets in the source entity iteration order.
         for entity in entities {
