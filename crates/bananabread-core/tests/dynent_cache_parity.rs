@@ -2,8 +2,9 @@
 
 mod support;
 
+use bananabread_core::spatial::EntityId;
 use bananabread_core::spatial_runtime::{
-    AdaptiveDynEntCache, BroadPhaseConfig, DynamicEntity, EntityId,
+    AdaptiveDynEntCache, BroadPhaseConfig, DynamicEntity,
 };
 use std::collections::HashMap;
 use support::{bounds, SourceDynEntCache};
