@@ -285,7 +285,9 @@ impl AdaptiveDynEntCache {
             config,
             layout,
             generation: 1,
-            slots: (0..SOURCE_CACHE_SIZE).map(|_| CacheSlot::default()).collect(),
+            slots: (0..SOURCE_CACHE_SIZE)
+                .map(|_| CacheSlot::default())
+                .collect(),
             entities: entities.to_vec(),
             id_to_order,
             moved_order: BTreeSet::new(),
@@ -317,25 +319,15 @@ impl AdaptiveDynEntCache {
     /// frame: once a cell has been materialized, candidates are not removed
     /// when they later move away or die. Newly moved entities are appended to
     /// already-materialized destination cells, matching updatedynentcache().
-    pub fn query_cell(
-        &mut self,
-        cell_x: i32,
-        cell_y: i32,
-    ) -> Result<&[EntityId], BroadPhaseError> {
-        if cell_x < 0
-            || cell_y < 0
-            || cell_x >= self.grid_width
-            || cell_y >= self.grid_height
-        {
+    pub fn query_cell(&mut self, cell_x: i32, cell_y: i32) -> Result<&[EntityId], BroadPhaseError> {
+        if cell_x < 0 || cell_y < 0 || cell_x >= self.grid_width || cell_y >= self.grid_height {
             return Ok(&[]);
         }
 
         let slot_index = source_hash(cell_x, cell_y);
         let hit = {
             let slot = &self.slots[slot_index];
-            slot.generation == self.generation
-                && slot.cell_x == cell_x
-                && slot.cell_y == cell_y
+            slot.generation == self.generation && slot.cell_x == cell_x && slot.cell_y == cell_y
         };
 
         if hit {
@@ -347,8 +339,7 @@ impl AdaptiveDynEntCache {
             // once the miss count suggests that repeated full scans may cost
             // more than one spatial snapshot.
             if !self.index_ready
-                && self.stats.cache_misses as usize
-                    >= self.config.build_after_cache_misses.max(1)
+                && self.stats.cache_misses as usize >= self.config.build_after_cache_misses.max(1)
             {
                 self.build_snapshot()?;
             }
@@ -403,22 +394,22 @@ impl AdaptiveDynEntCache {
             if let Some((min_x, min_y, max_x, max_y)) =
                 bounds.source_update_cell_range(self.cell_size, self.grid_width, self.grid_height)
             {
-            for cell_y in min_y..=max_y {
-                for cell_x in min_x..=max_x {
-                    let slot_index = source_hash(cell_x, cell_y);
-                    let slot = &mut self.slots[slot_index];
+                for cell_y in min_y..=max_y {
+                    for cell_x in min_x..=max_x {
+                        let slot_index = source_hash(cell_x, cell_y);
+                        let slot = &mut self.slots[slot_index];
 
-                    if slot.generation != self.generation
-                        || slot.cell_x != cell_x
-                        || slot.cell_y != cell_y
-                        || slot.entity_ids.contains(&id)
-                    {
-                        continue;
+                        if slot.generation != self.generation
+                            || slot.cell_x != cell_x
+                            || slot.cell_y != cell_y
+                            || slot.entity_ids.contains(&id)
+                        {
+                            continue;
+                        }
+
+                        slot.entity_ids.push(id);
                     }
-
-                    slot.entity_ids.push(id);
                 }
-            }
             }
         }
 
@@ -509,11 +500,8 @@ impl AdaptiveDynEntCache {
             .iter()
             .filter_map(|&order| {
                 let entity = self.entities[order];
-                (entity.alive
-                    && entity
-                        .bounds
-                        .overlaps_cell(cell_x, cell_y, self.cell_size))
-                .then_some((order, entity.id))
+                (entity.alive && entity.bounds.overlaps_cell(cell_x, cell_y, self.cell_size))
+                    .then_some((order, entity.id))
             })
             .peekable();
 
@@ -550,10 +538,7 @@ pub fn source_dynent_hash(cell_x: i32, cell_y: i32) -> usize {
 
 fn source_hash(cell_x: i32, cell_y: i32) -> usize {
     let mixed = (cell_x as u32) ^ (cell_y as u32);
-    mixed
-        .wrapping_shl(5)
-        .wrapping_add(mixed >> 5) as usize
-        & (SOURCE_CACHE_SIZE - 1)
+    mixed.wrapping_shl(5).wrapping_add(mixed >> 5) as usize & (SOURCE_CACHE_SIZE - 1)
 }
 
 #[cfg(test)]
@@ -581,7 +566,12 @@ mod tests {
             .map(|id| {
                 DynamicEntity::new(
                     EntityId(id),
-                    bounds((id as i32 % 8) * 128, (id as i32 / 8) * 128, (id as i32 % 8) * 128 + 8, (id as i32 / 8) * 128 + 8),
+                    bounds(
+                        (id as i32 % 8) * 128,
+                        (id as i32 / 8) * 128,
+                        (id as i32 % 8) * 128 + 8,
+                        (id as i32 / 8) * 128 + 8,
+                    ),
                     true,
                 )
             })
