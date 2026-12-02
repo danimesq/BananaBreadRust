@@ -396,9 +396,13 @@ impl AdaptiveDynEntCache {
             self.moved_order.insert(order);
         }
 
-        if let Some((min_x, min_y, max_x, max_y)) =
-            bounds.source_update_cell_range(self.cell_size, self.grid_width, self.grid_height)
-        {
+        // Sour calls updatedynentcache() only for entities that remain alive.
+        // A newly dead entity changes state for fresh fills, but does not get
+        // appended to any additional materialized destination cell.
+        if alive {
+            if let Some((min_x, min_y, max_x, max_y)) =
+                bounds.source_update_cell_range(self.cell_size, self.grid_width, self.grid_height)
+            {
             for cell_y in min_y..=max_y {
                 for cell_x in min_x..=max_x {
                     let slot_index = source_hash(cell_x, cell_y);
@@ -414,6 +418,7 @@ impl AdaptiveDynEntCache {
 
                     slot.entity_ids.push(id);
                 }
+            }
             }
         }
 
