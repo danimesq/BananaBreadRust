@@ -1,12 +1,14 @@
 # Arquitetura Rust
 
-**Status:** o core headless P2 existe; P3 adicionou pesquisa comparativa e um oracle de fórmulas em testes. Adaptadores de plataforma e camada 3D ainda não foram escolhidos.
+**Status em 01/12/2026:** o core headless mínimo existe; P3 documentou fórmulas de referência; P4 selecionou Bevy 0.20.1 como camada externa. O índice espacial descrito abaixo é experimental e ainda não participa do estado de `World` nem do loop de física.
 
 ## Estrutura atual
 
 - Cargo.toml
 - crates/bananabread-core/Cargo.toml
 - crates/bananabread-core/src/lib.rs
+- crates/bananabread-core/src/spatial.rs (protótipo experimental, fora do loop de gameplay)
+- crates/bananabread-core/benches/spatial_broadphase.rs (benchmark sintético)
 - crates/bananabread-core/examples/headless_demo.rs
 - crates/bananabread-core/tests/source_physics_oracle.rs
 - docs/
@@ -22,6 +24,14 @@ Responsabilidades atuais:
 - expor snapshots para testes, replay e futuros adaptadores.
 
 O crate de produção não importa Bevy, wgpu, SDL, APIs do navegador, relógio de parede, áudio ou rede. Não há alocação necessária para executar um tick.
+
+### Protótipo de broad phase espacial
+
+`src/spatial.rs` implementa um índice 2D de snapshot com AABBs half-open, IDs inteiros estáveis e buckets contíguos ordenados. O rebuild gera e ordena as associações célula/entidade; a consulta localiza o bucket por busca binária. Testes comparam os candidatos contra uma varredura linear.
+
+Ele **não** está ligado a `World::step`. O caminho Sour atualiza cache entries incrementalmente depois que entidades se movem no mesmo frame; um snapshot imutável não reproduz essa semântica. Antes da integração, precisamos de um overlay incremental ou buckets mutáveis, além de testes diferenciais que provem que nenhum collider possível desaparece.
+
+`benches/spatial_broadphase.rs` mede o custo completo de rebuild + queries contra o cache lazy de referência modelado em Rust. É um benchmark sintético para descobrir ponto de equilíbrio, não resultado do jogo inteiro. Detalhes em [performance-strategy.md](performance-strategy.md).
 
 ### Oracle de fontes P3
 
