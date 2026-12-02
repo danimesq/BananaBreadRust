@@ -35,7 +35,10 @@ fn pair(
         .query_cell(cell_x, cell_y)
         .expect("adaptive query must succeed")
         .to_vec();
-    assert_eq!(actual, expected, "candidate IDs at cell ({cell_x}, {cell_y})");
+    assert_eq!(
+        actual, expected,
+        "candidate IDs at cell ({cell_x}, {cell_y})"
+    );
 }
 
 #[test]
