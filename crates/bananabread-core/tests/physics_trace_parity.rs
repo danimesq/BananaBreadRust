@@ -1,14 +1,17 @@
 //! Deterministic 3D movement traces comparing the source-style cache with
 //! the adaptive broad phase.
 //!
-//! The trace fixture includes a recursive static AABB octree, exact AABB and
-//! circular dynamic narrow-phase tests, per-physics-step movement, ten spatial
+//! The trace fixture includes a recursive static AABB octree, Sour's default
+//! COLLIDE_ELLIPSE contact equation, per-physics-step movement, ten spatial
 //! subdivisions, collision projection and the source's bounded retry loop.
+//! The trace runner quantizes contact normals to its integer fixture grid; the
+//! ellipse helper itself returns and tests the unquantized source normal.
 //!
 //! This is a complete trace for the deliberately small fixture physics model.
 //! It is NOT a bit-for-bit reproduction of Sour's original octree clip planes,
-//! MPR/ellipse collision routines, floor/step-up state machine, or game callback
-//! dynentcollide(). Those require the full original engine and game fixtures.
+//! MPR OBB/Capsule paths, exact floating-point trajectory accumulation, full
+//! floor/step-up state machine, or game callback dynentcollide(). Those require
+//! the full original engine and dedicated source fixtures.
 
 mod support;
 
@@ -332,13 +335,16 @@ fn source_ellipse_contact(body: Body, direction: [i32; 3], other: Body) -> Optio
         return None;
     }
 
+    let vertical_gap = if body.position[2] < other.position[2] {
+        below as f32
+    } else {
+        above as f32
+    };
     let direction_is_zero = direction == [0, 0, 0];
     let moving_into_horizontal_contact =
         (x * direction[0] as f32 + y * direction[1] as f32) > 0.0;
 
-    if distance > if body.position[2] < other.position[2] { below as f32 } else { above as f32 }
-        && (direction_is_zero || moving_into_horizontal_contact)
-    {
+    if distance > vertical_gap && (direction_is_zero || moving_into_horizontal_contact) {
         let magnitude = (x * x + y * y).sqrt();
         if magnitude > 0.0 {
             return Some([-x / magnitude, -y / magnitude, 0.0]);
@@ -407,6 +413,9 @@ fn dynamic_contact(
                 examined += 1;
 
                 if let Some(normal) = source_ellipse_contact(body, direction, other) {
+                    // This trace uses integer positions and directions. Keep
+                    // the exact float normal in source_ellipse_contact() tests,
+                    // then quantize only for the fixture's integer projection.
                     let quantized = normal.map(|component| {
                         if component > 0.5 {
                             1
