@@ -27,8 +27,9 @@ O Sour é uma referência comparativa moderna, não uma especificação normativ
 
 - **crates/bananabread-core**: estado mínimo do jogador, input lógico, tick provisório de 60 Hz e movimento determinístico.
 - **crates/bananabread-core/src/spatial.rs**: protótipo experimental de índice esparso 2D com buckets contíguos, ainda fora do gameplay.
-- **crates/bananabread-core/src/spatial_dense.rs**: protótipo experimental de grid denso CSR para mapas de tamanho conhecido, também fora do gameplay.
-- **crates/bananabread-core/benches/spatial_broadphase.rs**: benchmark sintético que compara o cache estilo Sour, o índice esparso ordenado e o grid denso CSR, incluindo o custo de rebuild.
+- **crates/bananabread-core/src/spatial_dense.rs**: protótipo experimental de grid denso CSR para mapas de tamanho conhecido, fora do gameplay.
+- **crates/bananabread-core/src/spatial_stamped.rs**: protótipo experimental de buckets com endereço direto e geração, sem varrer células vazias a cada frame.
+- **crates/bananabread-core/benches/spatial_broadphase.rs**: benchmark sintético que compara o cache estilo Sour, índice esparso, grid denso CSR e buckets com geração, incluindo o custo de rebuild.
 - **crates/bananabread-render-spike**: adaptador Bevy 0.20.1, cena 3D mínima e perfis de build native/WASM.
 - **crates/bananabread-core/examples/headless_demo.rs**: demonstração sem janela ou renderer.
 - **crates/bananabread-core/tests/source_physics_oracle.rs**: testes de transcrição das constantes e fórmulas observadas nas fontes P3; não são a física de produção.
