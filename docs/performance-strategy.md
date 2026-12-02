@@ -7,7 +7,8 @@
 The observations below are tied to the Sour revision recorded in movement-reference.md:
 
 - Sour commit: 2ed2b492d5491dfaf41fb883e6646c666e0f6035
-- File: game/src/engine/physics.cpp
+- Map dimensions and scale bounds: [game/src/engine/world.cpp](https://github.com/cfoust/sour/blob/2ed2b492d5491dfaf41fb883e6646c666e0f6035/game/src/engine/world.cpp)
+- File: [game/src/engine/physics.cpp](https://github.com/cfoust/sour/blob/2ed2b492d5491dfaf41fb883e6646c666e0f6035/game/src/engine/physics.cpp)
 
 ### Dynamic-entity broad phase
 
@@ -51,7 +52,19 @@ This changes the static-snapshot cost shape from repeated global scans on cell m
 
 The benchmark at crates/bananabread-core/benches/spatial_broadphase.rs compares complete frame work, not just lookup time. Its source-style baseline models lazy cell filling, the 1024-slot direct-mapped cache, frame invalidation and candidate-vector reuse. The indexed path includes the full rebuild cost plus all queries. It checks the exact candidate ID lists before timing.
 
-The scenario matrix covers map sizes 1,024, 4,096, 16,384 and 65,536, which are powers of two within the 10–16 map-scale range exposed by the pinned Sour world code; cell size is 128 world units (the default dynamic-entity grid scale). It varies 128–8,192 entities and 1–512 total cell accesses, with up to 32 distinct cells per frame so repeated accesses exercise the cache-hit path. The source's XOR-based direct-map hash makes collision behavior depend on the map's cell-coordinate range, so a single map size would be misleading.
+The scenario matrix covers map sizes 1,024, 4,096, 16,384 and 65,536, which are powers of two within the 10–16 map-scale range exposed by the pinned Sour world code. The source variable dynentsize defaults to 7 (128 world units per cell), so that is the benchmark cell size; the variable can be configured from 4 to 12 in the source. It varies 128–8,192 entities and 1–512 total cell accesses, with up to 32 distinct cells per frame so repeated accesses exercise the cache-hit path. The source's XOR-based direct-map hash makes collision behavior depend on the map's cell-coordinate range, so a single map size would be misleading.
+
+### Second experiment: bounded dense CSR grid
+
+The map is a finite square and its grid dimensions are known. The second prototype in crates/bananabread-core/src/spatial_dense.rs uses that fact instead of sorting sparse cell keys:
+
+1. Count entity memberships into a flat per-cell offset array.
+2. Prefix-sum the counts into contiguous bucket ranges.
+3. Fill one contiguous ID array in the source entity iteration order.
+
+The build is O(C + M), where C is the number of map cells and M is the number of entity-to-cell memberships. Query is O(1 + K), where K is the number of candidates in the bucket. It makes no per-cell heap allocations and does not comparison-sort memberships. Its trade-off is O(C + M) storage and zero/prefix-sum work across the whole bounded map, even when only a small region is queried. The grid is clipped to the map bounds, and IDs keep the caller's input order.
+
+The benchmark now compares three complete frame strategies: the source-style direct-mapped cache, the sparse sorted index, and the bounded dense CSR grid. It verifies exact ordered candidate IDs for all queried cells before timing. CI runs this matrix as a non-gating diagnostic; hosted-runner numbers are useful for detecting shape/trade-off, not for a stable cross-run speed claim.
 
 ## Important integration boundary
 
