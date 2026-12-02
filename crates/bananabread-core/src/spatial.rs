@@ -12,7 +12,7 @@ use core::fmt;
 /// IDs must be unique within one call to SpatialIndex2D::rebuild. When
 /// preserving an existing collision loop, assign IDs in that loop's entity
 /// iteration order because the first reported contact may be order-sensitive.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct EntityId(pub u32);
 
 /// Axis-aligned 2D bounds using integer world coordinates and half-open maxima.
