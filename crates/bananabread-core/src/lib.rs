@@ -8,6 +8,7 @@
 pub mod spatial;
 pub mod spatial_dense;
 pub mod spatial_stamped;
+pub mod spatial_runtime;
 
 use core::fmt;
 
