@@ -96,12 +96,12 @@ fn make_entities(count: usize) -> Vec<SpatialEntity> {
     let mut seed = 0xBADA_55E5_D15C_A11Eu64;
     (0..count)
         .map(|index| {
-            let x = (next_random(&mut seed) % 16_384) as i32 - 8_192;
-            let y = (next_random(&mut seed) % 16_384) as i32 - 8_192;
+            let x = (next_random(&mut seed) % 16_384) as i32;
+            let y = (next_random(&mut seed) % 16_384) as i32;
             let radius = 2 + (next_random(&mut seed) % 30) as i32;
             SpatialEntity {
                 id: EntityId(u32::try_from(index).expect("benchmark entity ID fits u32")),
-                bounds: Aabb2i32::new(x - radius, y - radius, x + radius + 1, y + radius + 1)
+                bounds: Aabb2i32::new(x - radius, y - radius, x + radius, y + radius)
                     .expect("generated bounds must be non-empty"),
             }
         })
@@ -114,8 +114,8 @@ fn make_queries(count: usize) -> Vec<(i32, i32)> {
     let mut unique = Vec::with_capacity(unique_count);
 
     for _ in 0..unique_count {
-        let x = (next_random(&mut seed) % 128) as i32 - 64;
-        let y = (next_random(&mut seed) % 128) as i32 - 64;
+        let x = (next_random(&mut seed) % 128) as i32;
+        let y = (next_random(&mut seed) % 128) as i32;
         unique.push((x, y));
     }
 
@@ -132,7 +132,11 @@ fn source_frame(
     cache.begin_frame();
     queries
         .iter()
-        .map(|&(x, y)| cache.query_cell(entities, x, y).len())
+        .map(|&(x, y)| {
+            cache.query_cell(entities, x, y)
+                .iter()
+                .fold(0_usize, |sum, id| sum.wrapping_add(id.0 as usize))
+        })
         .sum()
 }
 
@@ -144,7 +148,11 @@ fn indexed_frame(
     index.rebuild(entities).expect("benchmark scene fits in memory");
     queries
         .iter()
-        .map(|&(x, y)| index.query_cell(x, y).len())
+        .map(|&(x, y)| {
+            index.query_cell(x, y)
+                .iter()
+                .fold(0_usize, |sum, id| sum.wrapping_add(id.0 as usize))
+        })
         .sum()
 }
 
