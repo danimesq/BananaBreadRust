@@ -6,6 +6,7 @@
 
 use bananabread_core::spatial::{Aabb2i32, EntityId, SpatialEntity, SpatialIndex2D};
 use bananabread_core::spatial_dense::DenseSpatialIndex2D;
+use bananabread_core::spatial_stamped::StampedSpatialIndex2D;
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
@@ -203,6 +204,25 @@ fn source_cache_stats(queries: &[(i32, i32)]) -> (usize, usize, usize) {
     )
 }
 
+fn stamped_indexed_frame(
+    index: &mut StampedSpatialIndex2D,
+    entities: &[SpatialEntity],
+    queries: &[(i32, i32)],
+) -> usize {
+    index
+        .rebuild(entities)
+        .expect("benchmark scene fits in memory");
+    queries
+        .iter()
+        .map(|&(x, y)| {
+            index
+                .query_cell(x, y)
+                .iter()
+                .fold(0_usize, |sum, id| sum.wrapping_add(id.0 as usize))
+        })
+        .sum()
+}
+
 fn median_frame_time(mut run_frame: impl FnMut() -> usize) -> Duration {
     for _ in 0..2 {
         black_box(run_frame());
@@ -222,7 +242,7 @@ fn median_frame_time(mut run_frame: impl FnMut() -> usize) -> Duration {
 }
 
 fn main() {
-    println!("world_size,entities,queries,unique_cells,source_hits,source_misses,hash_slots,source_ns_per_frame,sparse_ns_per_frame,dense_ns_per_frame,sparse_speedup,dense_speedup");
+    println!("world_size,entities,queries,unique_cells,source_hits,source_misses,hash_slots,source_ns_per_frame,sparse_ns_per_frame,dense_ns_per_frame,stamped_ns_per_frame,sparse_speedup,dense_speedup,stamped_speedup");
 
     for world_size in [1_024, 4_096, 16_384, 65_536] {
         let grid_dimension = world_size / CELL_SIZE;
@@ -240,6 +260,9 @@ fn main() {
                 let mut dense_index =
                     DenseSpatialIndex2D::new(CELL_SIZE, grid_dimension, grid_dimension)
                         .expect("valid bounded benchmark grid");
+                let mut stamped_index =
+                    StampedSpatialIndex2D::new(CELL_SIZE, grid_dimension, grid_dimension)
+                        .expect("valid bounded benchmark grid");
 
                 // Compare exact candidate IDs before timing either index.
                 source_cache.begin_frame();
@@ -247,6 +270,9 @@ fn main() {
                     .rebuild(&entities)
                     .expect("benchmark scene fits in memory");
                 dense_index
+                    .rebuild(&entities)
+                    .expect("benchmark scene fits in memory");
+                stamped_index
                     .rebuild(&entities)
                     .expect("benchmark scene fits in memory");
                 for &(cell_x, cell_y) in &queries {
@@ -261,14 +287,22 @@ fn main() {
                         dense_index.query_cell(cell_x, cell_y),
                         "dense candidates differ for {entity_count} entities at ({cell_x}, {cell_y})"
                     );
+                    assert_eq!(
+                        source_candidates,
+                        stamped_index.query_cell(cell_x, cell_y),
+                        "stamped candidates differ for {entity_count} entities at ({cell_x}, {cell_y})"
+                    );
                 }
 
                 // The timed paths consume candidate IDs, not just bucket lengths.
                 let source_checksum = source_frame(&mut source_cache, &entities, &queries);
                 let sparse_checksum = indexed_frame(&mut index, &entities, &queries);
                 let dense_checksum = dense_indexed_frame(&mut dense_index, &entities, &queries);
+                let stamped_checksum =
+                    stamped_indexed_frame(&mut stamped_index, &entities, &queries);
                 assert_eq!(source_checksum, sparse_checksum);
                 assert_eq!(source_checksum, dense_checksum);
+                assert_eq!(source_checksum, stamped_checksum);
 
                 let source_time =
                     median_frame_time(|| source_frame(&mut source_cache, &entities, &queries));
@@ -277,14 +311,19 @@ fn main() {
                 let dense_time = median_frame_time(|| {
                     dense_indexed_frame(&mut dense_index, &entities, &queries)
                 });
+                let stamped_time = median_frame_time(|| {
+                    stamped_indexed_frame(&mut stamped_index, &entities, &queries)
+                });
                 let sparse_speedup = source_time.as_secs_f64() / sparse_time.as_secs_f64();
                 let dense_speedup = source_time.as_secs_f64() / dense_time.as_secs_f64();
+                let stamped_speedup = source_time.as_secs_f64() / stamped_time.as_secs_f64();
 
                 println!(
-                    "{world_size},{entity_count},{query_count},{unique_cells},{source_hits},{source_misses},{hash_slots},{},{},{},{sparse_speedup:.3},{dense_speedup:.3}",
+                    "{world_size},{entity_count},{query_count},{unique_cells},{source_hits},{source_misses},{hash_slots},{},{},{},{},{sparse_speedup:.3},{dense_speedup:.3},{stamped_speedup:.3}",
                     source_time.as_nanos(),
                     sparse_time.as_nanos(),
-                    dense_time.as_nanos()
+                    dense_time.as_nanos(),
+                    stamped_time.as_nanos()
                 );
             }
         }
