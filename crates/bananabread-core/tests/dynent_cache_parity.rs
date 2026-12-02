@@ -1,0 +1,176 @@
+//! Differential tests for the adaptive cache against a source-style reference.
+
+mod support;
+
+use bananabread_core::spatial_runtime::{
+    AdaptiveDynEntCache, BroadPhaseConfig, DynamicEntity, EntityId,
+};
+use std::collections::HashMap;
+use support::{bounds, SourceDynEntCache};
+
+fn fixture_entities() -> Vec<DynamicEntity> {
+    // Deliberately reverse IDs relative to entity order. Candidate ordering must
+    // follow iter-dynent order, not numeric ID order.
+    (0..64)
+        .map(|order| {
+            let x = (order % 8) as i32 * 128 + 8;
+            let y = (order / 8) as i32 * 128 + 8;
+            DynamicEntity::new(
+                EntityId(100 - order as u32),
+                bounds(x, y, x + 20, y + 20),
+                true,
+            )
+        })
+        .collect()
+}
+
+fn pair(
+    source: &mut SourceDynEntCache,
+    optimized: &mut AdaptiveDynEntCache,
+    cell_x: i32,
+    cell_y: i32,
+) {
+    let expected = source.query_cell(cell_x, cell_y);
+    let actual = optimized
+        .query_cell(cell_x, cell_y)
+        .expect("adaptive query must succeed")
+        .to_vec();
+    assert_eq!(actual, expected, "candidate IDs at cell ({cell_x}, {cell_y})");
+}
+
+#[test]
+fn incremental_moves_deaths_and_lazy_index_build_match_source_order_exactly() {
+    let entities = fixture_entities();
+    let config = BroadPhaseConfig {
+        build_after_cache_misses: 3,
+        ..BroadPhaseConfig::default()
+    };
+    let mut source = SourceDynEntCache::new(128, 16, 16, &entities);
+    let mut optimized =
+        AdaptiveDynEntCache::with_config(128, 16, 16, &entities, config).expect("valid cache");
+
+    pair(&mut source, &mut optimized, 0, 0);
+    pair(&mut source, &mut optimized, 1, 0);
+    assert!(!optimized.index_ready());
+    pair(&mut source, &mut optimized, 2, 0);
+    assert!(optimized.index_ready());
+    assert_eq!(optimized.stats().index_builds, 1);
+
+    // Materialize old and destination cells before moving an entity. The
+    // source keeps the old candidate and appends to the cached destination.
+    pair(&mut source, &mut optimized, 0, 1);
+    pair(&mut source, &mut optimized, 4, 4);
+    let id = EntityId(100);
+    let moved_bounds = bounds(520, 130, 540, 150);
+    source.update_entity(id, moved_bounds, true);
+    optimized
+        .update_entity(id, moved_bounds, true)
+        .expect("known entity update");
+    pair(&mut source, &mut optimized, 0, 0);
+    pair(&mut source, &mut optimized, 4, 4);
+
+    // The moved overlay supplies a current entity to a cell that had not been
+    // materialized before the movement, while preserving source entity order.
+    pair(&mut source, &mut optimized, 4, 1);
+
+    // A later death removes the entity from a fresh cache fill, but not from
+    // cells whose candidate vectors were already frozen earlier in this frame.
+    let dead_bounds = bounds(780, 130, 800, 150);
+    source.update_entity(id, dead_bounds, false);
+    optimized
+        .update_entity(id, dead_bounds, false)
+        .expect("known entity update");
+    pair(&mut source, &mut optimized, 6, 1);
+    pair(&mut source, &mut optimized, 0, 0);
+
+    // Another entity becomes alive after the snapshot was built. The moved
+    // overlay must add it to fresh cache fills in its original source order.
+    let revived_id = EntityId(99);
+    let revived_bounds = bounds(900, 260, 920, 280);
+    source.update_entity(revived_id, revived_bounds, true);
+    optimized
+        .update_entity(revived_id, revived_bounds, true)
+        .expect("known entity update");
+    pair(&mut source, &mut optimized, 7, 2);
+}
+
+#[test]
+fn exact_maximum_boundary_update_is_conservatively_appended() {
+    let entity = DynamicEntity::new(EntityId(7), bounds(10, 10, 20, 20), true);
+    let mut source = SourceDynEntCache::new(128, 8, 8, &[entity]);
+    let config = BroadPhaseConfig {
+        build_after_cache_misses: 1,
+        ..BroadPhaseConfig::default()
+    };
+    let mut optimized =
+        AdaptiveDynEntCache::with_config(128, 8, 8, &[entity], config).expect("valid cache");
+
+    // Initial strict overlap excludes cell 1. updatedynentcache's inclusive
+    // maximum cell calculation later appends this entity into that cached cell.
+    pair(&mut source, &mut optimized, 1, 0);
+    let edge_bounds = bounds(100, 10, 128, 20);
+    source.update_entity(EntityId(7), edge_bounds, true);
+    optimized
+        .update_entity(EntityId(7), edge_bounds, true)
+        .expect("known entity update");
+    pair(&mut source, &mut optimized, 1, 0);
+    assert_eq!(
+        optimized.query_cell(1, 0).expect("cached cell"),
+        &[EntityId(7)]
+    );
+}
+
+#[test]
+fn direct_map_hash_eviction_and_update_skip_match_the_source() {
+    let mut by_hash = HashMap::new();
+    let mut collision = None;
+    'outer: for y in 0..16 {
+        for x in 0..16 {
+            let hash = bananabread_core::spatial_runtime::source_dynent_hash(x, y);
+            if let Some(&(prior_x, prior_y)) = by_hash.get(&hash) {
+                if (prior_x, prior_y) != (x, y) {
+                    collision = Some(((prior_x, prior_y), (x, y)));
+                    break 'outer;
+                }
+            } else {
+                by_hash.insert(hash, (x, y));
+            }
+        }
+    }
+    let ((ax, ay), (bx, by)) = collision.expect("fixture grid contains a hash collision");
+    let entity = DynamicEntity::new(EntityId(44), bounds(10, 10, 20, 20), true);
+    let mut source = SourceDynEntCache::new(128, 16, 16, &[entity]);
+    let mut optimized = AdaptiveDynEntCache::new(128, 16, 16, &[entity]).expect("valid cache");
+
+    pair(&mut source, &mut optimized, ax, ay);
+    pair(&mut source, &mut optimized, bx, by); // evicts the first cell's slot
+
+    let target = bounds(ax * 128 + 4, ay * 128 + 4, ax * 128 + 24, ay * 128 + 24);
+    source.update_entity(EntityId(44), target, true);
+    optimized
+        .update_entity(EntityId(44), target, true)
+        .expect("known entity update");
+
+    // Because the colliding B cell owns the slot, the update hook skips A.
+    // A subsequent A miss must reconstruct the current candidate list.
+    pair(&mut source, &mut optimized, ax, ay);
+}
+
+#[test]
+fn frame_generation_discards_stale_candidates_but_keeps_cache_allocations() {
+    let entity = DynamicEntity::new(EntityId(5), bounds(10, 10, 20, 20), true);
+    let mut source = SourceDynEntCache::new(128, 8, 8, &[entity]);
+    let mut optimized = AdaptiveDynEntCache::new(128, 8, 8, &[entity]).expect("valid cache");
+
+    pair(&mut source, &mut optimized, 0, 0);
+    source.update_entity(EntityId(5), bounds(300, 300, 320, 320), true);
+    optimized
+        .update_entity(EntityId(5), bounds(300, 300, 320, 320), true)
+        .expect("known entity update");
+    pair(&mut source, &mut optimized, 0, 0); // frozen candidate remains
+
+    source.begin_frame();
+    optimized.begin_frame();
+    pair(&mut source, &mut optimized, 0, 0); // fresh fill no longer includes ID 5
+    pair(&mut source, &mut optimized, 2, 2);
+}
