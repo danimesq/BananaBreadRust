@@ -177,6 +177,28 @@ fn dense_indexed_frame(
         .sum()
 }
 
+fn source_cache_stats(queries: &[(i32, i32)]) -> (usize, usize, usize) {
+    // Reproduce direct-map slot replacement for this exact access sequence.
+    let mut slots = vec![None; SOURCE_CACHE_SIZE];
+    let mut touched = vec![false; SOURCE_CACHE_SIZE];
+    let mut hits = 0;
+    let mut misses = 0;
+
+    for &(cell_x, cell_y) in queries {
+        let slot = source_hash(cell_x, cell_y);
+        touched[slot] = true;
+
+        if slots[slot] == Some((cell_x, cell_y)) {
+            hits += 1;
+        } else {
+            misses += 1;
+            slots[slot] = Some((cell_x, cell_y));
+        }
+    }
+
+    (hits, misses, touched.into_iter().filter(|used| *used).count())
+}
+
 fn median_frame_time(mut run_frame: impl FnMut() -> usize) -> Duration {
     for _ in 0..2 {
         black_box(run_frame());
@@ -196,7 +218,7 @@ fn median_frame_time(mut run_frame: impl FnMut() -> usize) -> Duration {
 }
 
 fn main() {
-    println!("world_size,entities,queries,unique_cells,source_ns_per_frame,sparse_ns_per_frame,dense_ns_per_frame,sparse_speedup,dense_speedup");
+    println!("world_size,entities,queries,unique_cells,source_hits,source_misses,hash_slots,source_ns_per_frame,sparse_ns_per_frame,dense_ns_per_frame,sparse_speedup,dense_speedup");
 
     for world_size in [1_024, 4_096, 16_384, 65_536] {
         let grid_dimension = world_size / CELL_SIZE;
@@ -207,6 +229,7 @@ fn main() {
             for query_count in [1, 8, 32, 128, 512] {
                 let queries = make_queries(query_count, grid_dimension);
                 let unique_cells = query_count.min(32);
+                let (source_hits, source_misses, hash_slots) = source_cache_stats(&queries);
                 let mut source_cache = SourceStyleCache::new();
                 let mut index =
                     SpatialIndex2D::new(CELL_SIZE).expect("positive benchmark cell size");
@@ -254,7 +277,7 @@ fn main() {
                 let dense_speedup = source_time.as_secs_f64() / dense_time.as_secs_f64();
 
                 println!(
-                    "{world_size},{entity_count},{query_count},{unique_cells},{},{},{},{sparse_speedup:.3},{dense_speedup:.3}",
+                    "{world_size},{entity_count},{query_count},{unique_cells},{source_hits},{source_misses},{hash_slots},{},{},{},{sparse_speedup:.3},{dense_speedup:.3}",
                     source_time.as_nanos(),
                     sparse_time.as_nanos(),
                     dense_time.as_nanos()
