@@ -47,12 +47,7 @@ impl SourceStyleCache {
         }
     }
 
-    fn query_cell(
-        &mut self,
-        entities: &[SpatialEntity],
-        cell_x: i32,
-        cell_y: i32,
-    ) -> &[EntityId] {
+    fn query_cell(&mut self, entities: &[SpatialEntity], cell_x: i32, cell_y: i32) -> &[EntityId] {
         let key = cell_key(cell_x, cell_y);
         let slot_index = source_hash(cell_x, cell_y);
         let slot = &mut self.slots[slot_index];
@@ -132,7 +127,8 @@ fn source_frame(
     queries
         .iter()
         .map(|&(x, y)| {
-            cache.query_cell(entities, x, y)
+            cache
+                .query_cell(entities, x, y)
                 .iter()
                 .fold(0_usize, |sum, id| sum.wrapping_add(id.0 as usize))
         })
@@ -144,11 +140,14 @@ fn indexed_frame(
     entities: &[SpatialEntity],
     queries: &[(i32, i32)],
 ) -> usize {
-    index.rebuild(entities).expect("benchmark scene fits in memory");
+    index
+        .rebuild(entities)
+        .expect("benchmark scene fits in memory");
     queries
         .iter()
         .map(|&(x, y)| {
-            index.query_cell(x, y)
+            index
+                .query_cell(x, y)
                 .iter()
                 .fold(0_usize, |sum, id| sum.wrapping_add(id.0 as usize))
         })
@@ -182,12 +181,13 @@ fn main() {
         for query_count in [1, 8, 32, 128, 512] {
             let queries = make_queries(query_count);
             let mut source_cache = SourceStyleCache::new();
-            let mut index =
-                SpatialIndex2D::new(CELL_SIZE).expect("positive benchmark cell size");
+            let mut index = SpatialIndex2D::new(CELL_SIZE).expect("positive benchmark cell size");
 
             // Compare the exact candidate IDs before timing either path.
             source_cache.begin_frame();
-            index.rebuild(&entities).expect("benchmark scene fits in memory");
+            index
+                .rebuild(&entities)
+                .expect("benchmark scene fits in memory");
             for &(cell_x, cell_y) in &queries {
                 assert_eq!(
                     source_cache.query_cell(&entities, cell_x, cell_y),
