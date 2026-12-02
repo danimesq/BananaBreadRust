@@ -8,10 +8,16 @@
 //! ellipse helper itself returns and tests the unquantized source normal.
 //!
 //! This is a complete trace for the deliberately small fixture physics model.
-//! It is NOT a bit-for-bit reproduction of Sour's original octree clip planes,
-//! MPR OBB/Capsule paths, exact floating-point trajectory accumulation, full
-//! floor/step-up state machine, or game callback dynentcollide(). Those require
-//! the full original engine and dedicated source fixtures.
+//! Source rules are transcribed from the pinned Sour revision:
+//! - game/src/engine/physics.cpp: collide(), plcollide(), ellipsecollide(),
+//!   moveplayer() and updatedynentcache();
+//! - game/src/engine/octa.h: octaboxoverlap() / loopoctabox().
+//! See docs/movement-reference.md for the pinned source revision and context.
+//!
+//! It is NOT a bit-for-bit reproduction of Sour's original deformed cube clip
+//! planes, MPR OBB/Capsule paths, exact floating-point trajectory accumulation,
+//! full floor/step-up state machine, or game callback dynentcollide(). Those
+//! require the full original engine and dedicated source fixtures.
 
 mod support;
 
