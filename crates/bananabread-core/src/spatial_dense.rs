@@ -40,10 +40,10 @@ impl DenseSpatialIndex2D {
             return Err(SpatialIndexError::InvalidGridDimensions);
         }
 
-        let width = usize::try_from(grid_width)
-            .map_err(|_| SpatialIndexError::InvalidGridDimensions)?;
-        let height = usize::try_from(grid_height)
-            .map_err(|_| SpatialIndexError::InvalidGridDimensions)?;
+        let width =
+            usize::try_from(grid_width).map_err(|_| SpatialIndexError::InvalidGridDimensions)?;
+        let height =
+            usize::try_from(grid_height).map_err(|_| SpatialIndexError::InvalidGridDimensions)?;
         let cell_count = width
             .checked_mul(height)
             .ok_or(SpatialIndexError::MembershipCountOverflow)?;
@@ -117,10 +117,10 @@ impl DenseSpatialIndex2D {
         self.entity_ids
             .try_reserve(total_memberships)
             .map_err(|_| SpatialIndexError::AllocationFailed)?;
-        self.entity_ids
-            .resize(total_memberships, EntityId(0));
+        self.entity_ids.resize(total_memberships, EntityId(0));
 
-        self.cursors.extend_from_slice(&self.offsets[..self.cell_count]);
+        self.cursors
+            .extend_from_slice(&self.offsets[..self.cell_count]);
 
         // Pass two: fill each bucket in the same order as the source entity list.
         for entity in entities {
@@ -142,11 +142,7 @@ impl DenseSpatialIndex2D {
     /// Returns the IDs in one cell's contiguous bucket, preserving input order.
     #[must_use]
     pub fn query_cell(&self, cell_x: i32, cell_y: i32) -> &[EntityId] {
-        if cell_x < 0
-            || cell_y < 0
-            || cell_x >= self.grid_width
-            || cell_y >= self.grid_height
-        {
+        if cell_x < 0 || cell_y < 0 || cell_x >= self.grid_width || cell_y >= self.grid_height {
             return &[];
         }
 
@@ -262,11 +258,7 @@ mod tests {
             for cell_x in 0..4 {
                 let expected: Vec<_> = entities
                     .iter()
-                    .filter(|entity| {
-                        entity
-                            .bounds
-                            .overlaps_cell(cell_x, cell_y, index.cell_size)
-                    })
+                    .filter(|entity| entity.bounds.overlaps_cell(cell_x, cell_y, index.cell_size))
                     .map(|entity| entity.id)
                     .collect();
 
