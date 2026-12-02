@@ -110,20 +110,24 @@ impl SourceDynEntCache {
         self.entities[order].bounds = bounds;
         self.entities[order].alive = alive;
 
-        if let Some((min_x, min_y, max_x, max_y)) =
-            bounds.source_update_cell_range(self.cell_size, self.grid_width, self.grid_height)
-        {
-            for cell_y in min_y..=max_y {
-                for cell_x in min_x..=max_x {
-                    let slot = &mut self.slots[source_dynent_hash(cell_x, cell_y)];
-                    if slot.cell_x != cell_x
-                        || slot.cell_y != cell_y
-                        || slot.generation != self.generation
-                        || slot.entity_ids.contains(&id)
-                    {
-                        continue;
+        // The source movement path invokes updatedynentcache() only while
+        // the moving entity is still CS_ALIVE.
+        if alive {
+            if let Some((min_x, min_y, max_x, max_y)) =
+                bounds.source_update_cell_range(self.cell_size, self.grid_width, self.grid_height)
+            {
+                for cell_y in min_y..=max_y {
+                    for cell_x in min_x..=max_x {
+                        let slot = &mut self.slots[source_dynent_hash(cell_x, cell_y)];
+                        if slot.cell_x != cell_x
+                            || slot.cell_y != cell_y
+                            || slot.generation != self.generation
+                            || slot.entity_ids.contains(&id)
+                        {
+                            continue;
+                        }
+                        slot.entity_ids.push(id);
                     }
-                    slot.entity_ids.push(id);
                 }
             }
         }
