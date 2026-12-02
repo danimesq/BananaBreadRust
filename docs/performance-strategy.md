@@ -158,3 +158,46 @@ A fast broad phase that changes the candidate set is a bug. A faster tick that m
 - The benchmark is a synthetic diagnostic. It is not a benchmark of the complete BananaBread/Sour engine.
 - The prototype does not yet reproduce mid-frame entity updates, static octree collision, clip-plane caching, or the full physics scheduler.
 - No speedup claim should be made until the benchmark has run on a recorded machine and the result is compared against a representative source workload.
+
+## P5 follow-up: source-compatible movement traces
+
+The broad-phase prototype now has an adaptive runtime cache in
+`crates/bananabread-core/src/spatial_runtime.rs`. It retains Sour's 1024-slot
+direct-mapped cache for low-miss frames, then builds the configured spatial
+snapshot once the per-frame miss threshold is reached. The moved-entity overlay
+preserves already-materialized candidate vectors and appends later movements
+only to destination cells whose source hash slot still owns that exact cell.
+
+The differential tests in `tests/dynent_cache_parity.rs` cover entity movement,
+alive/dead transitions, stable input order, cache-slot eviction, stale candidate
+retention and generation invalidation.
+
+The fixture trace in `tests/physics_trace_parity.rs` was tightened against
+additional source details:
+
+- Static octree traversal uses the same `octaboxoverlap()` bit mask and
+  `loopoctabox()` child order from Sour's `octa.h`. The body AABB also keeps
+  the one-unit maximum-corner guard in `collide()`.
+- Dynamic player collision uses the default `COLLIDE_ELLIPSE` angle-dependent
+  radius calculation, vertical-overlap gates, movement-direction gate and
+  contact-normal classification from `ellipsecollide()`.
+- Several nominal 5 ms physics steps share one dynamic-cache generation.
+  After the player completes its ten spatial subdivisions and cache update,
+  later entities are advanced in source iteration order and update the same
+  cache generation. The trace compares the source-style cache and the adaptive
+  cache after those sequential updates.
+- All three layouts (Dense CSR, generation-stamped and sparse fallback) are
+  exercised against the same deterministic traces.
+
+This is a more faithful source-shaped fixture, not an engine-level proof of
+physics parity. The trace runner still uses integer fixture positions and
+quantizes contact normals for its projection loop. It does not port Sour's
+deformed-cube clip-plane generation, MPR OBB/Capsule paths, full floor/step-up
+state machine, exact floating-point accumulation, or game callbacks. Those
+remain explicit follow-ups; no whole-engine performance claim follows from
+these tests.
+
+The source references are pinned in `docs/movement-reference.md` and in the
+test module comments. The test is intended to make broad-phase substitutions
+provably non-regressive within the modeled movement path before any production
+gameplay integration.
