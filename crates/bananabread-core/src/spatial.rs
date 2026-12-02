@@ -70,7 +70,7 @@ impl Aabb2i32 {
             && i64::from(self.min_y) < cell_max_y
     }
 
-    fn cell_range(&self, cell_size: i32) -> (i32, i32, i32, i32) {
+    pub(crate) fn cell_range(&self, cell_size: i32) -> (i32, i32, i32, i32) {
         (
             self.min_x.div_euclid(cell_size),
             self.min_y.div_euclid(cell_size),
@@ -109,6 +109,8 @@ pub enum SpatialIndexError {
     InvalidCellSize,
     /// AABB bounds must have positive width and height.
     InvalidBounds,
+    /// A bounded spatial grid must have positive dimensions.
+    InvalidGridDimensions,
     /// The number of cell/entity memberships exceeded the platform's range.
     MembershipCountOverflow,
     /// A vector could not reserve the requested amount of memory.
@@ -120,6 +122,7 @@ impl fmt::Display for SpatialIndexError {
         let message = match self {
             Self::InvalidCellSize => "spatial cell size must be positive",
             Self::InvalidBounds => "spatial bounds must have positive width and height",
+            Self::InvalidGridDimensions => "spatial grid dimensions must be positive",
             Self::MembershipCountOverflow => "spatial membership count overflow",
             Self::AllocationFailed => "could not reserve spatial index storage",
         };
