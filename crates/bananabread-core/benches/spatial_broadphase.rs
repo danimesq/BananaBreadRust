@@ -67,7 +67,6 @@ impl SourceStyleCache {
                     slot.entity_ids.push(entity.id);
                 }
             }
-            slot.entity_ids.sort_unstable();
         }
 
         &slot.entity_ids
