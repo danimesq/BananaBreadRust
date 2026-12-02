@@ -274,7 +274,7 @@ impl SpatialIndex2D {
 ///
 /// The bit representation is used only for identity and deterministic sorting;
 /// no arithmetic is performed on the packed value.
-const fn cell_key(cell_x: i32, cell_y: i32) -> u64 {
+fn cell_key(cell_x: i32, cell_y: i32) -> u64 {
     (u64::from(cell_x as u32) << 32) | u64::from(cell_y as u32)
 }
 
