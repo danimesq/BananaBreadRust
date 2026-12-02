@@ -47,6 +47,9 @@ impl DenseSpatialIndex2D {
         let cell_count = width
             .checked_mul(height)
             .ok_or(SpatialIndexError::MembershipCountOverflow)?;
+        cell_count
+            .checked_add(1)
+            .ok_or(SpatialIndexError::MembershipCountOverflow)?;
 
         Ok(Self {
             cell_size,
@@ -71,10 +74,11 @@ impl DenseSpatialIndex2D {
     /// and no comparison sort are needed.
     pub fn rebuild(&mut self, entities: &[SpatialEntity]) -> Result<(), SpatialIndexError> {
         self.offsets.clear();
+        let offset_count = self.cell_count + 1;
         self.offsets
-            .try_reserve(self.cell_count.saturating_add(1))
+            .try_reserve(offset_count)
             .map_err(|_| SpatialIndexError::AllocationFailed)?;
-        self.offsets.resize(self.cell_count + 1, 0);
+        self.offsets.resize(offset_count, 0);
 
         self.cursors.clear();
         self.cursors
