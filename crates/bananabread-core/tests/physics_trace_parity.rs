@@ -140,16 +140,23 @@ impl StaticOctree {
     }
 
     fn visit(node: &OctreeNode, body: Box3, visits: &mut u32) -> Option<[i32; 3]> {
-        *visits += 1;
         if !node.bounds.intersects(body) {
             return None;
         }
+        *visits += 1;
 
         match &node.kind {
             OctreeKind::Empty => None,
             OctreeKind::Solid => Some(contact_normal(body, node.bounds)),
             OctreeKind::Branch(children) => {
-                for child in children {
+                // Source octacollide() uses loopoctabox(), which computes an
+                // 8-bit octant mask and visits only intersecting children in
+                // ascending source octant order (-Z, -Y, -X bit layout).
+                let possible = octabox_overlap_mask(node.bounds, body);
+                for (index, child) in children.iter().enumerate() {
+                    if possible & (1 << index) == 0 {
+                        continue;
+                    }
                     if let Some(normal) = Self::visit(child, body, visits) {
                         return Some(normal);
                     }
@@ -158,6 +165,37 @@ impl StaticOctree {
             }
         }
     }
+}
+
+/// Mirrors octa.h's octaboxoverlap() bit mask for loopoctabox().
+///
+/// Octant index bits are X=0, Y=1, Z=2. AABB bounds are half-open, and the
+/// caller has already added Sour's one-unit upper-corner guard.
+fn octabox_overlap_mask(node: Box3, body: Box3) -> u8 {
+    let midpoint = [
+        node.min[0] + (node.max[0] - node.min[0]) / 2,
+        node.min[1] + (node.max[1] - node.min[1]) / 2,
+        node.min[2] + (node.max[2] - node.min[2]) / 2,
+    ];
+    let mut possible = 0xff_u8;
+
+    if midpoint[2] <= body.min[2] {
+        possible &= 0xf0;
+    } else if midpoint[2] >= body.max[2] {
+        possible &= 0x0f;
+    }
+    if midpoint[1] <= body.min[1] {
+        possible &= 0xcc;
+    } else if midpoint[1] >= body.max[1] {
+        possible &= 0x33;
+    }
+    if midpoint[0] <= body.min[0] {
+        possible &= 0xaa;
+    } else if midpoint[0] >= body.max[0] {
+        possible &= 0x55;
+    }
+
+    possible
 }
 
 fn contact_normal(body: Box3, obstacle: Box3) -> [i32; 3] {
@@ -210,10 +248,12 @@ impl Body {
                 self.position[1] - self.radius,
                 self.position[2] - self.eyeheight,
             ],
+            // Sour's collide() converts the maximum corner to int and
+            // adds one guard unit before octree traversal.
             max: [
-                self.position[0] + self.radius,
-                self.position[1] + self.radius,
-                self.position[2] + self.aboveeye,
+                self.position[0] + self.radius + 1,
+                self.position[1] + self.radius + 1,
+                self.position[2] + self.aboveeye + 1,
             ],
         }
     }
@@ -650,6 +690,50 @@ fn source_ellipse_narrow_phase_respects_axis_radii_and_move_direction() {
         None
     );
 }
+#[test]
+fn source_octabox_overlap_mask_matches_half_open_child_intersections() {
+    let root = Box3 {
+        min: [0, 0, 0],
+        max: [128, 128, 128],
+    };
+    let children: Vec<_> = (0..8)
+        .map(|index| {
+            let min = [
+                if index & 1 != 0 { 64 } else { 0 },
+                if index & 2 != 0 { 64 } else { 0 },
+                if index & 4 != 0 { 64 } else { 0 },
+            ];
+            Box3 {
+                min,
+                max: [min[0] + 64, min[1] + 64, min[2] + 64],
+            }
+        })
+        .collect();
+
+    for min_x in [0, 1, 63, 64, 65, 127] {
+        for min_y in [0, 63, 64, 65, 127] {
+            for min_z in [0, 63, 64, 65, 127] {
+                let body = Box3 {
+                    min: [min_x, min_y, min_z],
+                    max: [
+                        (min_x + 3).min(129),
+                        (min_y + 5).min(129),
+                        (min_z + 7).min(129),
+                    ],
+                };
+                let mask = octabox_overlap_mask(root, body);
+                for (index, child) in children.iter().enumerate() {
+                    assert_eq!(
+                        mask & (1 << index) != 0,
+                        child.intersects(body),
+                        "octant {index}, body {body:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn static_octree_contacts_and_movement_substeps_match_for_all_layouts() {
     // One solid leaf in a four-level AABB octree. The player travels along +X
