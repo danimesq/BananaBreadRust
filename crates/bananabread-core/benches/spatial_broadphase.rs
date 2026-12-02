@@ -86,12 +86,12 @@ fn next_random(seed: &mut u64) -> u32 {
     (*seed >> 32) as u32
 }
 
-fn make_entities(count: usize) -> Vec<SpatialEntity> {
+fn make_entities(count: usize, world_size: i32) -> Vec<SpatialEntity> {
     let mut seed = 0xBADA_55E5_D15C_A11Eu64;
     (0..count)
         .map(|index| {
-            let x = (next_random(&mut seed) % 16_384) as i32;
-            let y = (next_random(&mut seed) % 16_384) as i32;
+            let x = (next_random(&mut seed) % world_size as u32) as i32;
+            let y = (next_random(&mut seed) % world_size as u32) as i32;
             let radius = 2 + (next_random(&mut seed) % 30) as i32;
             SpatialEntity {
                 id: EntityId(u32::try_from(index).expect("benchmark entity ID fits u32")),
@@ -102,15 +102,18 @@ fn make_entities(count: usize) -> Vec<SpatialEntity> {
         .collect()
 }
 
-fn make_queries(count: usize) -> Vec<(i32, i32)> {
+fn make_queries(count: usize, grid_dimension: i32) -> Vec<(i32, i32)> {
     let mut seed = 0x51A7_1A1D_F00D_1234u64;
     let unique_count = count.min(32);
     let mut unique = Vec::with_capacity(unique_count);
 
-    for _ in 0..unique_count {
-        let x = (next_random(&mut seed) % 128) as i32;
-        let y = (next_random(&mut seed) % 128) as i32;
-        unique.push((x, y));
+    while unique.len() < unique_count {
+        let x = (next_random(&mut seed) % grid_dimension as u32) as i32;
+        let y = (next_random(&mut seed) % grid_dimension as u32) as i32;
+        let cell = (x, y);
+        if !unique.contains(&cell) {
+            unique.push(cell);
+        }
     }
 
     (0..count)
@@ -173,47 +176,54 @@ fn median_frame_time(mut run_frame: impl FnMut() -> usize) -> Duration {
 }
 
 fn main() {
-    println!("entities,queries,source_ns_per_frame,index_ns_per_frame,speedup");
+    println!("world_size,entities,queries,unique_cells,source_ns_per_frame,index_ns_per_frame,speedup");
 
-    for entity_count in [128, 512, 2_048, 8_192] {
-        let entities = make_entities(entity_count);
+    for world_size in [1_024, 4_096, 16_384, 65_536] {
+        let grid_dimension = world_size / CELL_SIZE;
 
-        for query_count in [1, 8, 32, 128, 512] {
-            let queries = make_queries(query_count);
-            let mut source_cache = SourceStyleCache::new();
-            let mut index = SpatialIndex2D::new(CELL_SIZE).expect("positive benchmark cell size");
+        for entity_count in [128, 512, 2_048, 8_192] {
+            let entities = make_entities(entity_count, world_size);
 
-            // Compare the exact candidate IDs before timing either path.
-            source_cache.begin_frame();
-            index
-                .rebuild(&entities)
-                .expect("benchmark scene fits in memory");
-            for &(cell_x, cell_y) in &queries {
+            for query_count in [1, 8, 32, 128, 512] {
+                let queries = make_queries(query_count, grid_dimension);
+                let unique_cells = query_count.min(32);
+                let mut source_cache = SourceStyleCache::new();
+                let mut index =
+                    SpatialIndex2D::new(CELL_SIZE).expect("positive benchmark cell size");
+
+                // Compare the exact candidate IDs before timing either path.
+                source_cache.begin_frame();
+                index
+                    .rebuild(&entities)
+                    .expect("benchmark scene fits in memory");
+                for &(cell_x, cell_y) in &queries {
+                    assert_eq!(
+                        source_cache.query_cell(&entities, cell_x, cell_y),
+                        index.query_cell(cell_x, cell_y),
+                        "candidate IDs differ for {entity_count} entities at cell ({cell_x}, {cell_y})"
+                    );
+                }
+
+                // The timed paths also consume candidate IDs, not just bucket lengths.
+                let source_checksum = source_frame(&mut source_cache, &entities, &queries);
+                let index_checksum = indexed_frame(&mut index, &entities, &queries);
                 assert_eq!(
-                    source_cache.query_cell(&entities, cell_x, cell_y),
-                    index.query_cell(cell_x, cell_y),
-                    "candidate IDs differ for {entity_count} entities at cell ({cell_x}, {cell_y})"
+                    source_checksum, index_checksum,
+                    "candidate checksums differ for {entity_count} entities and {query_count} queries"
+                );
+
+                let source_time =
+                    median_frame_time(|| source_frame(&mut source_cache, &entities, &queries));
+                let index_time =
+                    median_frame_time(|| indexed_frame(&mut index, &entities, &queries));
+                let speedup = source_time.as_secs_f64() / index_time.as_secs_f64();
+
+                println!(
+                    "{world_size},{entity_count},{query_count},{unique_cells},{},{},{speedup:.3}",
+                    source_time.as_nanos(),
+                    index_time.as_nanos()
                 );
             }
-
-            // The timed paths also consume candidate IDs, not just bucket lengths.
-            let source_checksum = source_frame(&mut source_cache, &entities, &queries);
-            let index_checksum = indexed_frame(&mut index, &entities, &queries);
-            assert_eq!(
-                source_checksum, index_checksum,
-                "candidate checksums differ for {entity_count} entities and {query_count} queries"
-            );
-
-            let source_time =
-                median_frame_time(|| source_frame(&mut source_cache, &entities, &queries));
-            let index_time = median_frame_time(|| indexed_frame(&mut index, &entities, &queries));
-            let speedup = source_time.as_secs_f64() / index_time.as_secs_f64();
-
-            println!(
-                "{entity_count},{query_count},{},{},{speedup:.3}",
-                source_time.as_nanos(),
-                index_time.as_nanos()
-            );
         }
     }
 }
