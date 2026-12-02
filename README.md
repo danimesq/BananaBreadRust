@@ -2,7 +2,7 @@
 
 Uma reimplementação independente em Rust, orientada por evidências, dos comportamentos de jogo associados ao BananaBread / Cube 2: Sauerbraten. A meta é compartilhar o core de gameplay entre builds nativos e WebAssembly, mantendo apresentação e plataforma fora da lógica.
 
-**Estado em 30/11/2026:** P1/P2 têm um primeiro core headless executável; P3 concluiu a comparação inicial do caminho de movimento; P4 selecionou Bevy 0.20.1 e adicionou um spike de cena 3D que consome snapshots do core. Isso ainda não é um port jogável, física completa, carregador de mapas ou alegação de paridade.
+**Estado em 01/12/2026:** P1/P2 têm um core headless mínimo; P3 documentou o caminho inicial de movimento; P4 foi mergeado com Bevy 0.20.1 e CI native/WASM. A rodada de desempenho iniciou um protótipo isolado de broad phase espacial e um benchmark sintético. Ainda não há física de produção, carregador de mapas, port jogável ou alegação de speedup/paridade.
 
 ## Por onde começar
 
@@ -12,6 +12,7 @@ Uma reimplementação independente em Rust, orientada por evidências, dos compo
 - [Contrato do primeiro comportamento verificável](docs/gameplay-contract.md)
 - [Arquitetura do core Rust headless](docs/rust-architecture.md)
 - [Avaliação e decisão do renderer 3D](docs/renderer-evaluation.md)
+- [Estratégia de desempenho e experimentos de hot path](docs/performance-strategy.md)
 - [Como executar o spike Bevy](crates/bananabread-render-spike/README.md)
 
 ## Referências
@@ -25,6 +26,8 @@ O Sour é uma referência comparativa moderna, não uma especificação normativ
 ## Workspace
 
 - **crates/bananabread-core**: estado mínimo do jogador, input lógico, tick provisório de 60 Hz e movimento determinístico.
+- **crates/bananabread-core/src/spatial.rs**: protótipo experimental de índice espacial 2D, ainda fora do caminho de gameplay.
+- **crates/bananabread-core/benches/spatial_broadphase.rs**: benchmark sintético do cache de células estilo Sour versus buckets contíguos, incluindo o custo de rebuild.
 - **crates/bananabread-render-spike**: adaptador Bevy 0.20.1, cena 3D mínima e perfis de build native/WASM.
 - **crates/bananabread-core/examples/headless_demo.rs**: demonstração sem janela ou renderer.
 - **crates/bananabread-core/tests/source_physics_oracle.rs**: testes de transcrição das constantes e fórmulas observadas nas fontes P3; não são a física de produção.
@@ -36,9 +39,10 @@ Execute os comandos abaixo no checkout local:
 
 - **Formatação:** cargo fmt --all -- --check
 - **Testes do core headless:** cargo test -p bananabread-core --all-targets
-- **Clippy do core headless:** cargo clippy -p bananabread-core --all-targets -- -D warnings
+- **Clippy do core headless:** cargo clippy -p bananabread-core --lib --tests -- -D warnings
 - **WASM do core:** rustup target add wasm32-unknown-unknown e depois cargo check -p bananabread-core --target wasm32-unknown-unknown
 - **Demo headless:** cargo run -p bananabread-core --example headless_demo
+- **Benchmark de broad phase (release):** cargo bench -p bananabread-core --bench spatial_broadphase
 - **Cena Bevy:** cargo run -p bananabread-render-spike
 
 O core de gameplay continua sem Bevy, SDL, wgpu, browser ou runtime gráfico. Bevy consome seus snapshots através de um crate separado. A decisão de renderer e a rota futura para passes customizados/wgpu direto estão em [renderer-evaluation.md](docs/renderer-evaluation.md).
