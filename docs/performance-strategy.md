@@ -170,7 +170,17 @@ only to destination cells whose source hash slot still owns that exact cell.
 
 The differential tests in `tests/dynent_cache_parity.rs` cover entity movement,
 alive/dead transitions, stable input order, cache-slot eviction, stale candidate
-retention and generation invalidation.
+retention, generation invalidation, and a 4,096-operation deterministic trace
+against Dense CSR, generation-stamped and sparse layouts.
+
+The runtime separates two source events. `set_entity_state()` updates the live
+state observed by new cache fills during a mover's subdivisions; it does not
+mutate already-materialized slots. `finish_entity_move()` performs the delayed
+append corresponding to `updatedynentcache()` after the movement step.
+`update_entity()` remains a convenience for callers with no intervening
+collision queries. A regression test verifies that a fresh miss sees the
+in-flight entity, a frozen hit remains frozen, and the finish hook appends it
+without duplicating candidates.
 
 The fixture trace in `tests/physics_trace_parity.rs` was tightened against
 additional source details:
@@ -193,11 +203,18 @@ additional source details:
 - All three layouts (Dense CSR, generation-stamped and sparse fallback) are
   exercised against the same deterministic traces.
 
+The trace uses centi-unit fixed-point coordinates for the source
+physent defaults (radius 4.1, eyeheight 14, aboveeye 1), the nominal 5 ms step,
+100 world-units/second movement, and ten 0.05-unit subdivisions. It preserves
+the source's integer octree query bounds and one-world-unit maximum-corner
+guard. Contact normals are quantized only for the fixture's integer projection
+loop.
+
 This is a more faithful source-shaped fixture, not an engine-level proof of
-physics parity. The trace runner still uses integer fixture positions and
-quantizes contact normals for its projection loop. It does not port Sour's
-deformed-cube clip-plane generation, MPR OBB/Capsule paths, full floor/step-up
-state machine, exact floating-point accumulation, or game callbacks. Those
+physics parity. It does not port Sour's deformed-cube clip-plane generation,
+MPR OBB/Capsule paths, full floor/step-up state machine, velocity/gravity
+interpolation into this integrated trace, exact floating-point accumulation,
+or game callbacks. The independent formula oracle remains separate. Those
 remain explicit follow-ups; no whole-engine performance claim follows from
 these tests.
 
