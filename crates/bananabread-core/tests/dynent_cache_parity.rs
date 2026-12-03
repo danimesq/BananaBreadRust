@@ -245,7 +245,7 @@ fn long_deterministic_query_move_death_and_frame_traces_match_all_layouts() {
         ),
     ];
 
-    for (expected_layout, config) in layout_configs {
+    for (layout_index, (expected_layout, config)) in layout_configs.into_iter().enumerate() {
         let mut source =
             SourceDynEntCache::new(CELL_SIZE, GRID_WIDTH, GRID_HEIGHT, &entities);
         let mut optimized = AdaptiveDynEntCache::with_config(
@@ -258,7 +258,7 @@ fn long_deterministic_query_move_death_and_frame_traces_match_all_layouts() {
         .expect("valid randomized cache");
         assert_eq!(optimized.layout(), expected_layout);
 
-        let mut random = 0xBADC_0FFE_u32 ^ (expected_layout as u32);
+        let mut random = 0xBADC_0FFE_u32 ^ layout_index as u32;
         for operation in 0..OPERATIONS {
             let roll = next_random(&mut random);
             if roll % 211 == 0 {
