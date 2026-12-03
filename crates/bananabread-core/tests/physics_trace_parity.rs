@@ -1,11 +1,13 @@
 //! Deterministic 3D movement traces comparing the source-style cache with
 //! the adaptive broad phase.
 //!
-//! The trace fixture includes a recursive static AABB octree, Sour's default
-//! COLLIDE_ELLIPSE contact equation, per-physics-step movement, ten spatial
+//! The trace fixture includes a recursive static AABB octree, Sour's
+//! fuzzycollidesolid() and default COLLIDE_ELLIPSE contact equations,
+ //! per-physics-step movement, ten spatial
 //! subdivisions, collision projection and the source's bounded retry loop.
-//! The trace runner quantizes contact normals to its integer fixture grid; the
-//! ellipse helper itself returns and tests the unquantized source normal.
+//! The trace runner uses centi-unit fixed-point coordinates and quantizes
+//! contact normals only for its projection loop; the ellipse helper itself
+//! returns and tests the unquantized source normal.
 //!
 //! This is a complete trace for the deliberately small fixture physics model.
 //! Source rules are transcribed from the pinned Sour revision:
