@@ -944,9 +944,15 @@ fn static_octree_contacts_and_movement_substeps_match_for_all_layouts() {
     ] {
         let (layout, trace) = run_against_all_layouts(vec![player], &octree, cell_size);
         match cell_size {
-            128 => assert_eq!(layout, SpatialLayout::DenseCsr),
-            32 => assert_eq!(layout, SpatialLayout::GenerationStamped),
-            8 => assert_eq!(layout, SpatialLayout::SparseSorted),
+            value if value == 128 * COORD_SCALE => {
+                assert_eq!(layout, SpatialLayout::DenseCsr)
+            }
+            value if value == 32 * COORD_SCALE => {
+                assert_eq!(layout, SpatialLayout::GenerationStamped)
+            }
+            value if value == 8 * COORD_SCALE => {
+                assert_eq!(layout, SpatialLayout::SparseSorted)
+            }
             _ => unreachable!(),
         }
 
@@ -985,7 +991,11 @@ fn dynamic_collision_candidate_order_and_incremental_updates_match_for_all_layou
         2_048 * COORD_SCALE,
     );
 
-    for cell_size in [128, 32, 8] {
+    for cell_size in [
+        128 * COORD_SCALE,
+        32 * COORD_SCALE,
+        8 * COORD_SCALE,
+    ] {
         let (layout, trace) = run_against_all_layouts(
             vec![player, first_target, second_target],
             &octree,
