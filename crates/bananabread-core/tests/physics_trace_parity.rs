@@ -491,14 +491,16 @@ fn source_ellipse_contact(body: Body, direction: [i32; 3], other: Body) -> Optio
         if direction_is_zero
             || (direction[2] > 0
                 && (body.entity_type >= 2
-                    || below as f32 >= body.zmargin as f32 - (body.eyeheight + body.aboveeye) as f32 / 4.0))
+                    || below as f32
+                        >= body.zmargin as f32 - (body.eyeheight + body.aboveeye) as f32 / 4.0))
         {
             return Some([0.0, 0.0, -1.0]);
         }
     } else if direction_is_zero
         || (direction[2] < 0
             && (body.entity_type >= 2
-                || above as f32 >= body.zmargin as f32 - (body.eyeheight + body.aboveeye) as f32 / 3.0))
+                || above as f32
+                    >= body.zmargin as f32 - (body.eyeheight + body.aboveeye) as f32 / 3.0))
     {
         return Some([0.0, 0.0, 1.0]);
     }
@@ -973,11 +975,7 @@ fn dynamic_collision_candidate_order_and_incremental_updates_match_for_all_layou
         2_048 * COORD_SCALE,
     );
 
-    for cell_size in [
-        128 * COORD_SCALE,
-        32 * COORD_SCALE,
-        8 * COORD_SCALE,
-    ] {
+    for cell_size in [128 * COORD_SCALE, 32 * COORD_SCALE, 8 * COORD_SCALE] {
         let (layout, trace) = run_against_all_layouts(
             vec![player, first_target, second_target],
             &octree,
