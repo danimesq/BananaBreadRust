@@ -178,14 +178,18 @@ additional source details:
 - Static octree traversal uses the same `octaboxoverlap()` bit mask and
   `loopoctabox()` child order from Sour's `octa.h`. The body AABB also keeps
   the one-unit maximum-corner guard in `collide()`.
+- Solid axis-aligned leaves use the source `fuzzycollidesolid()` face
+  selection for default `COLLIDE_ELLIPSE` bodies, including face order,
+  movement cutoffs, and player z/radius margins.
 - Dynamic player collision uses the default `COLLIDE_ELLIPSE` angle-dependent
   radius calculation, vertical-overlap gates, movement-direction gate and
   contact-normal classification from `ellipsecollide()`.
 - Several nominal 5 ms physics steps share one dynamic-cache generation.
-  After the player completes its ten spatial subdivisions and cache update,
-  later entities are advanced in source iteration order and update the same
-  cache generation. The trace compares the source-style cache and the adaptive
-  cache after those sequential updates.
+  Pinned Sour `updateworld()` runs remote-player, AI, ragdoll, movable and
+  monster updates before the local player's `moveplayer()`. The fixture models
+  earlier dynamic movers in source order, commits their sequential cache
+  updates, then runs the local player's ten spatial subdivisions against that
+  same generation.
 - All three layouts (Dense CSR, generation-stamped and sparse fallback) are
   exercised against the same deterministic traces.
 
