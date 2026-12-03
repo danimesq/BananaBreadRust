@@ -803,6 +803,39 @@ fn source_ellipse_narrow_phase_respects_axis_radii_and_move_direction() {
     );
 }
 #[test]
+fn source_fuzzy_solid_contact_uses_face_order_direction_and_margin() {
+    let cube = Box3 {
+        min: [4_096, 2_048, 2_048],
+        max: [5_120, 3_072, 3_072],
+    };
+    let touching = player_at(1, 3_996, 2_560, 2_560);
+
+    // At exact contact, moving into the left face selects O_LEFT.
+    assert_eq!(
+        source_fuzzy_solid_contact(touching, [1, 0, 0], cube, 0.0),
+        Some([-1, 0, 0])
+    );
+
+    // Moving away rejects the same face, and the far opposite face is outside
+    // the player's negative radius margin.
+    assert_eq!(
+        source_fuzzy_solid_contact(touching, [-1, 0, 0], cube, 0.0),
+        None
+    );
+
+    // Source CHECKSIDE ignores a horizontal face after penetration exceeds
+    // the player's radius margin, instead of inventing a recovery normal.
+    let deeply_overlapping = Body {
+        position: [4_197, 2_560, 2_560],
+        ..touching
+    };
+    assert_eq!(
+        source_fuzzy_solid_contact(deeply_overlapping, [1, 0, 0], cube, 0.0),
+        None
+    );
+}
+
+#[test]
 fn source_octabox_overlap_mask_matches_half_open_child_intersections() {
     let root = Box3 {
         min: [0, 0, 0],
