@@ -361,15 +361,14 @@ impl AdaptiveDynEntCache {
         Ok(&self.slots[slot_index].entity_ids)
     }
 
-    /// Updates an entity after its sequential movement/collision step.
+    /// Updates the live entity state without changing already-materialized
+    /// cache slots.
     ///
-    /// The update hook reproduces the source behavior:
-    /// - update current state;
-    /// - for every cell touched by the new bounds using an inclusive maximum,
-    ///   append the ID only if that exact cell is already materialized in its
-    ///   direct-mapped slot and does not already contain the ID;
-    /// - never remove the ID from previously materialized cells.
-    pub fn update_entity(
+    /// Call this whenever a mover's position/state changes during a movement
+    /// subdivision, before subsequent collision queries. A cache miss sees the
+    /// new state immediately; a cache hit still returns its frozen candidate
+    /// vector, exactly like pointers observed by checkdynentcache().
+    pub fn set_entity_state(
         &mut self,
         id: EntityId,
         bounds: Aabb2i32,
@@ -387,13 +386,29 @@ impl AdaptiveDynEntCache {
             self.moved_order.insert(order);
         }
 
+        Ok(())
+    }
+
+    /// Completes one entity movement and applies Sour's updatedynentcache()
+    /// append hook to already-materialized destination cells.
+    ///
+    /// This is intentionally separate from set_entity_state(): the source
+    /// changes the live physent position throughout moveplayer(), but only
+    /// appends it to cached cells after the full movement step has completed.
+    pub fn finish_entity_move(&mut self, id: EntityId) -> Result<(), BroadPhaseError> {
+        let order = *self
+            .id_to_order
+            .get(&id)
+            .ok_or(BroadPhaseError::UnknownEntityId)?;
+        let entity = self.entities[order];
+
         // Sour calls updatedynentcache() only for entities that remain alive.
-        // A newly dead entity changes state for fresh fills, but does not get
-        // appended to any additional materialized destination cell.
-        if alive {
-            if let Some((min_x, min_y, max_x, max_y)) =
-                bounds.source_update_cell_range(self.cell_size, self.grid_width, self.grid_height)
-            {
+        if entity.alive {
+            if let Some((min_x, min_y, max_x, max_y)) = entity.bounds.source_update_cell_range(
+                self.cell_size,
+                self.grid_width,
+                self.grid_height,
+            ) {
                 // Keep the source loopdynentcache() nesting exactly:
                 // X is the outer loop and Y is the inner loop.
                 for cell_x in min_x..=max_x {
@@ -416,6 +431,21 @@ impl AdaptiveDynEntCache {
         }
 
         Ok(())
+    }
+
+    /// Applies an entity state change and completes its movement atomically.
+    ///
+    /// This convenience method is equivalent to set_entity_state() followed
+    /// by finish_entity_move(). Integrations that perform collision queries
+    /// during substeps should use the two phases separately.
+    pub fn update_entity(
+        &mut self,
+        id: EntityId,
+        bounds: Aabb2i32,
+        alive: bool,
+    ) -> Result<(), BroadPhaseError> {
+        self.set_entity_state(id, bounds, alive)?;
+        self.finish_entity_move(id)
     }
 
     /// Returns the configured strategy for this map's cell count.
