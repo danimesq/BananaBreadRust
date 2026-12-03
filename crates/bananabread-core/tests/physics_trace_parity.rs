@@ -14,6 +14,8 @@
 //! - game/src/engine/octa.h: octaboxoverlap() / loopoctabox().
 //! See docs/movement-reference.md for the pinned source revision and context.
 //!
+//! The fixture's solid axis-aligned cube leaf uses the source's
+//! fuzzycollidesolid() face selection for default COLLIDE_ELLIPSE entities.
 //! It is NOT a bit-for-bit reproduction of Sour's original deformed cube clip
 //! planes, MPR OBB/Capsule paths, exact floating-point trajectory accumulation,
 //! full floor/step-up state machine, or game callback dynentcollide(). Those
@@ -139,31 +141,40 @@ impl StaticOctree {
         }
     }
 
-    fn collide(&self, body: Box3) -> (Option<[i32; 3]>, u32) {
+    fn collide(&self, body: Body, direction: [i32; 3]) -> (Option<[i32; 3]>, u32) {
+        let bounds = body.bounds3();
         let mut visits = 0;
-        let contact = Self::visit(&self.root, body, &mut visits);
+        let contact = Self::visit(&self.root, body, bounds, direction, &mut visits);
         (contact, visits)
     }
 
-    fn visit(node: &OctreeNode, body: Box3, visits: &mut u32) -> Option<[i32; 3]> {
-        if !node.bounds.intersects(body) {
+    fn visit(
+        node: &OctreeNode,
+        body: Body,
+        body_bounds: Box3,
+        direction: [i32; 3],
+        visits: &mut u32,
+    ) -> Option<[i32; 3]> {
+        if !node.bounds.intersects(body_bounds) {
             return None;
         }
         *visits += 1;
 
         match &node.kind {
             OctreeKind::Empty => None,
-            OctreeKind::Solid => Some(contact_normal(body, node.bounds)),
+            OctreeKind::Solid => source_fuzzy_solid_contact(body, direction, node.bounds, 0.0),
             OctreeKind::Branch(children) => {
                 // Source octacollide() uses loopoctabox(), which computes an
                 // 8-bit octant mask and visits only intersecting children in
-                // ascending source octant order (-Z, -Y, -X bit layout).
-                let possible = octabox_overlap_mask(node.bounds, body);
+                // ascending source octant order.
+                let possible = octabox_overlap_mask(node.bounds, body_bounds);
                 for (index, child) in children.iter().enumerate() {
                     if possible & (1 << index) == 0 {
                         continue;
                     }
-                    if let Some(normal) = Self::visit(child, body, visits) {
+                    if let Some(normal) =
+                        Self::visit(child, body, body_bounds, direction, visits)
+                    {
                         return Some(normal);
                     }
                 }
@@ -204,29 +215,103 @@ fn octabox_overlap_mask(node: Box3, body: Box3) -> u8 {
     possible
 }
 
-fn contact_normal(body: Box3, obstacle: Box3) -> [i32; 3] {
-    let mut best_axis = 0;
-    let mut best_overlap = i32::MAX;
-
-    for axis in 0..3 {
-        let overlap =
-            body.max[axis].min(obstacle.max[axis]) - body.min[axis].max(obstacle.min[axis]);
-        if overlap < best_overlap {
-            best_overlap = overlap;
-            best_axis = axis;
-        }
+/// Transcription of Sour's fuzzycollidesolid() face selection for the
+/// default COLLIDE_ELLIPSE player volume (EntCapsule broad bounds).
+///
+/// The source tests six visible cube faces in enum order, applies the movement
+/// cutoff and z-margin rules, then keeps the accepted face with the greatest
+/// signed separation. This deliberately differs from a generic minimum-axis
+/// penetration normal.
+fn source_fuzzy_solid_contact(
+    body: Body,
+    direction: [i32; 3],
+    cube: Box3,
+    cutoff: f32,
+) -> Option<[i32; 3]> {
+    let size = cube.max[0] - cube.min[0];
+    let half = size as f32 * 0.5;
+    if ((body.position[0] - cube.min[0]) as f32 - half).abs()
+        > body.radius as f32 + half
+        || ((body.position[1] - cube.min[1]) as f32 - half).abs()
+            > body.radius as f32 + half
+        || body.position[2] + body.aboveeye < cube.min[2]
+        || body.position[2] - body.eyeheight > cube.max[2]
+    {
+        return None;
     }
 
-    let body_center_twice = body.min[best_axis] + body.max[best_axis];
-    let obstacle_center_twice = obstacle.min[best_axis] + obstacle.max[best_axis];
-    let mut normal = [0; 3];
-    normal[best_axis] = if body_center_twice < obstacle_center_twice {
-        -1
-    } else {
-        1
-    };
-    normal
+    // Sour's fully-solid fixture cube has every side marked visible.
+    let sides = [
+        (
+            cube.min[0] - (body.position[0] + body.radius),
+            -(direction[0] as f32),
+            -(body.radius as f32),
+            [-1, 0, 0],
+        ),
+        (
+            body.position[0] - body.radius - cube.max[0],
+            direction[0] as f32,
+            -(body.radius as f32),
+            [1, 0, 0],
+        ),
+        (
+            cube.min[1] - (body.position[1] + body.radius),
+            -(direction[1] as f32),
+            -(body.radius as f32),
+            [0, -1, 0],
+        ),
+        (
+            body.position[1] - body.radius - cube.max[1],
+            direction[1] as f32,
+            -(body.radius as f32),
+            [0, 1, 0],
+        ),
+        (
+            cube.min[2] - (body.position[2] + body.aboveeye),
+            -(direction[2] as f32),
+            body.zmargin as f32 - (body.eyeheight + body.aboveeye) as f32 / 4.0,
+            [0, 0, -1],
+        ),
+        (
+            body.position[2] - body.eyeheight - cube.max[2],
+            direction[2] as f32,
+            body.zmargin as f32 - (body.eyeheight + body.aboveeye) as f32 / 3.0,
+            [0, 0, 1],
+        ),
+    ];
+
+    let direction_magnitude = ((direction[0] * direction[0]
+        + direction[1] * direction[1]
+        + direction[2] * direction[2]) as f32)
+        .sqrt();
+    let direction_is_zero = direction == [0, 0, 0];
+    let mut best_distance = -1.0e10_f32;
+    let mut best_normal = None;
+
+    for (distance, dot, margin, normal) in sides {
+        if distance > 0 {
+            // Mirrors CHECKSIDE's early return when any cube axis is separated.
+            return None;
+        }
+        if distance as f32 <= best_distance {
+            continue;
+        }
+        if !direction_is_zero {
+            if dot >= -cutoff * direction_magnitude {
+                continue;
+            }
+            if body.entity_type < 3 && dot < 0.0 && (distance as f32) < margin {
+                continue;
+            }
+        }
+        best_normal = Some(normal);
+        best_distance = distance as f32;
+    }
+
+    best_normal
 }
+
+
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Body {
@@ -530,7 +615,7 @@ fn run_trace(
             }
 
             let moved_body = bodies[player_order];
-            let (static_normal, octree_visits) = octree.collide(moved_body.bounds3());
+            let (static_normal, octree_visits) = octree.collide(moved_body, direction);
             total_octree_nodes_visited += u64::from(octree_visits);
 
             // Mirrors collide(): static octree collision short-circuits the
