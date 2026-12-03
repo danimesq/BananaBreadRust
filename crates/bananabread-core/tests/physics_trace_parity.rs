@@ -3,7 +3,7 @@
 //!
 //! The trace fixture includes a recursive static AABB octree, Sour's
 //! fuzzycollidesolid() and default COLLIDE_ELLIPSE contact equations,
- //! per-physics-step movement, ten spatial
+//! per-physics-step movement, ten spatial
 //! subdivisions, collision projection and the source's bounded retry loop.
 //! The trace runner uses centi-unit fixed-point coordinates and quantizes
 //! contact normals only for its projection loop; the ellipse helper itself
@@ -178,9 +178,7 @@ impl StaticOctree {
                     if possible & (1 << index) == 0 {
                         continue;
                     }
-                    if let Some(normal) =
-                        Self::visit(child, body, body_bounds, direction, visits)
-                    {
+                    if let Some(normal) = Self::visit(child, body, body_bounds, direction, visits) {
                         return Some(normal);
                     }
                 }
@@ -236,10 +234,8 @@ fn source_fuzzy_solid_contact(
 ) -> Option<[i32; 3]> {
     let size = cube.max[0] - cube.min[0];
     let half = size as f32 * 0.5;
-    if ((body.position[0] - cube.min[0]) as f32 - half).abs()
-        > body.radius as f32 + half
-        || ((body.position[1] - cube.min[1]) as f32 - half).abs()
-            > body.radius as f32 + half
+    if ((body.position[0] - cube.min[0]) as f32 - half).abs() > body.radius as f32 + half
+        || ((body.position[1] - cube.min[1]) as f32 - half).abs() > body.radius as f32 + half
         || body.position[2] + body.aboveeye < cube.min[2]
         || body.position[2] - body.eyeheight > cube.max[2]
     {
@@ -316,8 +312,6 @@ fn source_fuzzy_solid_contact(
 
     best_normal
 }
-
-
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Body {
@@ -453,10 +447,8 @@ impl CandidateCache for AdaptiveCache {
 /// reproduces the angle-dependent ellipse radii, vertical separation,
 /// movement-direction gate and contact-normal selection from ellipsecollide().
 fn source_ellipse_contact(body: Body, direction: [i32; 3], other: Body) -> Option<[f32; 3]> {
-    let below = (other.position[2] - other.eyeheight)
-        - (body.position[2] + body.aboveeye);
-    let above = (body.position[2] - body.eyeheight)
-        - (other.position[2] + other.aboveeye);
+    let below = (other.position[2] - other.eyeheight) - (body.position[2] + body.aboveeye);
+    let above = (body.position[2] - body.eyeheight) - (other.position[2] + other.aboveeye);
     if below >= 0 || above >= 0 {
         return None;
     }
@@ -473,9 +465,7 @@ fn source_ellipse_contact(body: Body, direction: [i32; 3], other: Body) -> Optio
     let dy = body.yradius as f32 * body_angle.sin();
     let ex = other.xradius as f32 * other_angle.cos();
     let ey = other.yradius as f32 * other_angle.sin();
-    let distance = (x * x + y * y).sqrt()
-        - (dx * dx + dy * dy).sqrt()
-        - (ex * ex + ey * ey).sqrt();
+    let distance = (x * x + y * y).sqrt() - (dx * dx + dy * dy).sqrt() - (ex * ex + ey * ey).sqrt();
 
     if distance >= 0.0 {
         return None;
@@ -487,8 +477,7 @@ fn source_ellipse_contact(body: Body, direction: [i32; 3], other: Body) -> Optio
         above as f32
     };
     let direction_is_zero = direction == [0, 0, 0];
-    let moving_into_horizontal_contact =
-        (x * direction[0] as f32 + y * direction[1] as f32) > 0.0;
+    let moving_into_horizontal_contact = (x * direction[0] as f32 + y * direction[1] as f32) > 0.0;
 
     if distance > vertical_gap && (direction_is_zero || moving_into_horizontal_contact) {
         let magnitude = (x * x + y * y).sqrt();
@@ -502,18 +491,14 @@ fn source_ellipse_contact(body: Body, direction: [i32; 3], other: Body) -> Optio
         if direction_is_zero
             || (direction[2] > 0
                 && (body.entity_type >= 2
-                    || below as f32
-                        >= body.zmargin as f32
-                            - (body.eyeheight + body.aboveeye) as f32 / 4.0))
+                    || below as f32 >= body.zmargin as f32 - (body.eyeheight + body.aboveeye) as f32 / 4.0))
         {
             return Some([0.0, 0.0, -1.0]);
         }
     } else if direction_is_zero
         || (direction[2] < 0
             && (body.entity_type >= 2
-                || above as f32
-                    >= body.zmargin as f32
-                        - (body.eyeheight + body.aboveeye) as f32 / 3.0))
+                || above as f32 >= body.zmargin as f32 - (body.eyeheight + body.aboveeye) as f32 / 3.0))
     {
         return Some([0.0, 0.0, 1.0]);
     }
@@ -571,10 +556,7 @@ fn dynamic_contact(
                             0
                         }
                     });
-                    return (
-                        Some((Contact::Dynamic(candidate_id), quantized)),
-                        examined,
-                    );
+                    return (Some((Contact::Dynamic(candidate_id), quantized)), examined);
                 }
             }
         }
@@ -941,11 +923,7 @@ fn static_octree_contacts_and_movement_substeps_match_for_all_layouts() {
         2 * leaf_size + leaf_size / 2,
     );
 
-    for cell_size in [
-        128 * COORD_SCALE,
-        32 * COORD_SCALE,
-        8 * COORD_SCALE,
-    ] {
+    for cell_size in [128 * COORD_SCALE, 32 * COORD_SCALE, 8 * COORD_SCALE] {
         let (layout, trace) = run_against_all_layouts(vec![player], &octree, cell_size);
         match cell_size {
             value if value == 128 * COORD_SCALE => {
@@ -1020,13 +998,14 @@ fn dynamic_collision_candidate_order_and_incremental_updates_match_for_all_layou
 
         assert!(trace.dynamic_contacts > 0);
         assert_eq!(trace.static_contacts, 0);
-        assert_eq!(trace.sequential_entity_updates.len(), PHYS_STEPS as usize * 2);
+        assert_eq!(
+            trace.sequential_entity_updates.len(),
+            PHYS_STEPS as usize * 2
+        );
         assert!(trace
             .sequential_entity_updates
             .windows(2)
-            .all(|updates| {
-                (updates[0].0, updates[0].1) <= (updates[1].0, updates[1].1)
-            }));
+            .all(|updates| { (updates[0].0, updates[0].1) <= (updates[1].0, updates[1].1) }));
         // The source updateworld() advances each earlier dynamic mover fully
         // before starting the local player's moveplayer() sequence.
         assert!(trace
