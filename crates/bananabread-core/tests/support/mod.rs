@@ -106,9 +106,11 @@ impl SourceDynEntCache {
         // The source movement path invokes updatedynentcache() only while
         // the moving entity is still CS_ALIVE.
         if entity.alive {
-            if let Some((min_x, min_y, max_x, max_y)) =
-                entity.bounds.source_update_cell_range(self.cell_size, self.grid_width, self.grid_height)
-            {
+            if let Some((min_x, min_y, max_x, max_y)) = entity.bounds.source_update_cell_range(
+                self.cell_size,
+                self.grid_width,
+                self.grid_height,
+            ) {
                 // Same source loopdynentcache() nesting: X outside, Y inside.
                 for cell_x in min_x..=max_x {
                     for cell_y in min_y..=max_y {
