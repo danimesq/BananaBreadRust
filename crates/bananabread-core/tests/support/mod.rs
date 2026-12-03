@@ -105,8 +105,9 @@ impl SourceDynEntCache {
             if let Some((min_x, min_y, max_x, max_y)) =
                 bounds.source_update_cell_range(self.cell_size, self.grid_width, self.grid_height)
             {
-                for cell_y in min_y..=max_y {
-                    for cell_x in min_x..=max_x {
+                // Same loop order as Sour's loopdynentcache(): X outside, Y inside.
+                for cell_x in min_x..=max_x {
+                    for cell_y in min_y..=max_y {
                         let slot = &mut self.slots[source_dynent_hash(cell_x, cell_y)];
                         if slot.cell_x != cell_x
                             || slot.cell_y != cell_y
