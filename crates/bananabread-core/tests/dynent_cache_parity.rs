@@ -246,16 +246,10 @@ fn long_deterministic_query_move_death_and_frame_traces_match_all_layouts() {
     ];
 
     for (layout_index, (expected_layout, config)) in layout_configs.into_iter().enumerate() {
-        let mut source =
-            SourceDynEntCache::new(CELL_SIZE, GRID_WIDTH, GRID_HEIGHT, &entities);
-        let mut optimized = AdaptiveDynEntCache::with_config(
-            CELL_SIZE,
-            GRID_WIDTH,
-            GRID_HEIGHT,
-            &entities,
-            config,
-        )
-        .expect("valid randomized cache");
+        let mut source = SourceDynEntCache::new(CELL_SIZE, GRID_WIDTH, GRID_HEIGHT, &entities);
+        let mut optimized =
+            AdaptiveDynEntCache::with_config(CELL_SIZE, GRID_WIDTH, GRID_HEIGHT, &entities, config)
+                .expect("valid randomized cache");
         assert_eq!(optimized.layout(), expected_layout);
 
         let mut random = 0xBADC_0FFE_u32 ^ layout_index as u32;
@@ -328,10 +322,7 @@ fn in_flight_state_updates_affect_misses_but_not_frozen_hits_until_finish() {
     // position, but the already-materialized cell remains frozen and empty.
     pair(&mut source, &mut optimized, 5, 0);
     pair(&mut source, &mut optimized, 4, 0);
-    assert_eq!(
-        optimized.query_cell(4, 0).expect("frozen destination"),
-        &[]
-    );
+    assert_eq!(optimized.query_cell(4, 0).expect("frozen destination"), &[]);
 
     // The end-of-move hook appends to cell 4, while cell 5 avoids duplication.
     source.finish_entity_move(EntityId(7));
