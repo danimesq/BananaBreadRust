@@ -335,4 +335,3 @@ fn in_flight_state_updates_affect_misses_but_not_frozen_hits_until_finish() {
     // Old materialized cells retain conservative stale candidates.
     pair(&mut source, &mut optimized, 0, 0);
 }
-
