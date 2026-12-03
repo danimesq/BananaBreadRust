@@ -785,6 +785,7 @@ fn player_at(id: u32, x: i32, y: i32, z: i32) -> Body {
 #[test]
 fn source_ellipse_narrow_phase_respects_axis_radii_and_move_direction() {
     let mover = Body {
+        radius: 100 * COORD_SCALE,
         xradius: 20 * COORD_SCALE,
         yradius: 100 * COORD_SCALE,
         ..player_at(
@@ -795,6 +796,7 @@ fn source_ellipse_narrow_phase_respects_axis_radii_and_move_direction() {
         )
     };
     let distant_on_minor_axis = Body {
+        radius: 100 * COORD_SCALE,
         xradius: 80 * COORD_SCALE,
         yradius: 80 * COORD_SCALE,
         ..player_at(
