@@ -30,12 +30,16 @@ use bananabread_core::spatial_runtime::{
 use std::collections::{HashMap, HashSet};
 use support::{bounds, SourceDynEntCache};
 
-const WORLD_SIZE: i32 = 16_384;
+// Fixture coordinates are fixed-point centi-units. Sour's world-space
+// player defaults are radius=4.1, eyeheight=14 and aboveeye=1.
+const COORD_SCALE: i32 = 100;
+const WORLD_SIZE: i32 = 16_384 * COORD_SCALE;
 const PHYS_STEPS: u32 = 4;
 const MOVERES: u32 = 10;
-const PLAYER_RADIUS: i32 = 100;
-const PLAYER_EYEHEIGHT: i32 = 180;
-const PLAYER_ABOVEEYE: i32 = 180;
+const PLAYER_RADIUS: i32 = 410;
+const PLAYER_EYEHEIGHT: i32 = 1_400;
+const PLAYER_ABOVEEYE: i32 = 100;
+const PLAYER_MAX_SPEED: i32 = 100;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Box3 {
@@ -331,20 +335,26 @@ struct Body {
     alive: bool,
 }
 
+fn source_integer_world(value: i32) -> i32 {
+    // Rust integer division truncates toward zero, matching C++ int(float).
+    (value / COORD_SCALE) * COORD_SCALE
+}
+
 impl Body {
     fn bounds3(self) -> Box3 {
+        // Sour's collide() truncates the float bounds to integer world units,
+        // then adds one whole world unit to the maximum corner. Convert that
+        // integer box back to the fixture's centi-unit coordinate space.
         Box3 {
             min: [
-                self.position[0] - self.radius,
-                self.position[1] - self.radius,
-                self.position[2] - self.eyeheight,
+                source_integer_world(self.position[0] - self.radius),
+                source_integer_world(self.position[1] - self.radius),
+                source_integer_world(self.position[2] - self.eyeheight),
             ],
-            // Sour's collide() converts the maximum corner to int and
-            // adds one guard unit before octree traversal.
             max: [
-                self.position[0] + self.radius + 1,
-                self.position[1] + self.radius + 1,
-                self.position[2] + self.aboveeye + 1,
+                source_integer_world(self.position[0] + self.radius) + COORD_SCALE,
+                source_integer_world(self.position[1] + self.radius) + COORD_SCALE,
+                source_integer_world(self.position[2] + self.aboveeye) + COORD_SCALE,
             ],
         }
     }
@@ -587,7 +597,10 @@ fn run_trace(
     let player_order = body_order[&player_id];
     let grid_width = world_size / cell_size;
     let grid_height = grid_width;
-    let per_physics_step = world_size / 16;
+    // Keep the nominal source PHYSFRAMETIME=5ms and maxspeed=100
+    // world-units/second. A centi-unit fixture therefore moves 50 units per
+    // physics step, divided into ten 5-centi-unit collision subdivisions.
+    let per_physics_step = PLAYER_MAX_SPEED * COORD_SCALE * 5 / 1_000;
     let per_substep = per_physics_step / MOVERES as i32;
 
     let mut events = Vec::new();
@@ -607,7 +620,7 @@ fn run_trace(
             continue;
         }
         for physics_step in 0..PHYS_STEPS {
-            bodies[order].position[1] += order as i32;
+            bodies[order].position[1] += per_physics_step * order as i32;
             let moved = bodies[order];
             cache.update_entity(moved.id, moved.bounds2(), true);
             sequential_entity_updates.push((order, physics_step, moved.id, moved.position));
@@ -772,14 +785,24 @@ fn player_at(id: u32, x: i32, y: i32, z: i32) -> Body {
 #[test]
 fn source_ellipse_narrow_phase_respects_axis_radii_and_move_direction() {
     let mover = Body {
-        xradius: 20,
-        yradius: 100,
-        ..player_at(100, 1_000, 1_000, 1_000)
+        xradius: 20 * COORD_SCALE,
+        yradius: 100 * COORD_SCALE,
+        ..player_at(
+            100,
+            1_000 * COORD_SCALE,
+            1_000 * COORD_SCALE,
+            1_000 * COORD_SCALE,
+        )
     };
     let distant_on_minor_axis = Body {
-        xradius: 80,
-        yradius: 80,
-        ..player_at(700, 1_000, 1_180, 1_000)
+        xradius: 80 * COORD_SCALE,
+        yradius: 80 * COORD_SCALE,
+        ..player_at(
+            700,
+            1_000 * COORD_SCALE,
+            1_180 * COORD_SCALE,
+            1_000 * COORD_SCALE,
+        )
     };
 
     // At this bearing, Sour's ellipsecollide() projects the mover's xradius.
@@ -791,7 +814,11 @@ fn source_ellipse_narrow_phase_respects_axis_radii_and_move_direction() {
     );
 
     let close_on_same_axis = Body {
-        position: [1_000, 1_090, 1_000],
+        position: [
+            1_000 * COORD_SCALE,
+            1_090 * COORD_SCALE,
+            1_000 * COORD_SCALE,
+        ],
         ..distant_on_minor_axis
     };
     assert!(source_ellipse_contact(mover, [0, 1, 0], close_on_same_axis).is_some());
@@ -805,10 +832,23 @@ fn source_ellipse_narrow_phase_respects_axis_radii_and_move_direction() {
 #[test]
 fn source_fuzzy_solid_contact_uses_face_order_direction_and_margin() {
     let cube = Box3 {
-        min: [4_096, 2_048, 2_048],
-        max: [5_120, 3_072, 3_072],
+        min: [
+            4_096 * COORD_SCALE,
+            2_048 * COORD_SCALE,
+            2_048 * COORD_SCALE,
+        ],
+        max: [
+            5_120 * COORD_SCALE,
+            3_072 * COORD_SCALE,
+            3_072 * COORD_SCALE,
+        ],
     };
-    let touching = player_at(1, 3_996, 2_560, 2_560);
+    let touching = player_at(
+        1,
+        4_096 * COORD_SCALE - PLAYER_RADIUS,
+        2_560 * COORD_SCALE,
+        2_560 * COORD_SCALE,
+    );
 
     // At exact contact, moving into the left face selects O_LEFT.
     assert_eq!(
@@ -826,7 +866,11 @@ fn source_fuzzy_solid_contact_uses_face_order_direction_and_margin() {
     // Source CHECKSIDE ignores a horizontal face after penetration exceeds
     // the player's radius margin, instead of inventing a recovery normal.
     let deeply_overlapping = Body {
-        position: [4_197, 2_560, 2_560],
+        position: [
+            4_197 * COORD_SCALE,
+            2_560 * COORD_SCALE,
+            2_560 * COORD_SCALE,
+        ],
         ..touching
     };
     assert_eq!(
@@ -885,15 +929,19 @@ fn static_octree_contacts_and_movement_substeps_match_for_all_layouts() {
     // through the leaf, hits the wall, projects the remaining movement, and
     // retries the failed spatial subdivision.
     let leaf_size = WORLD_SIZE / 16;
-    let octree = StaticOctree::new(WORLD_SIZE, &[(4, 2, 2)]);
+    let octree = StaticOctree::new(WORLD_SIZE, &[(2, 2, 2)]);
     let player = player_at(
         100,
-        WORLD_SIZE / 16,
+        2 * leaf_size - 6 * COORD_SCALE,
         2 * leaf_size + leaf_size / 2,
         2 * leaf_size + leaf_size / 2,
     );
 
-    for cell_size in [128, 32, 8] {
+    for cell_size in [
+        128 * COORD_SCALE,
+        32 * COORD_SCALE,
+        8 * COORD_SCALE,
+    ] {
         let (layout, trace) = run_against_all_layouts(vec![player], &octree, cell_size);
         match cell_size {
             128 => assert_eq!(layout, SpatialLayout::DenseCsr),
@@ -916,11 +964,26 @@ fn static_octree_contacts_and_movement_substeps_match_for_all_layouts() {
 #[test]
 fn dynamic_collision_candidate_order_and_incremental_updates_match_for_all_layouts() {
     let octree = StaticOctree::empty(WORLD_SIZE);
-    let player = player_at(100, WORLD_SIZE / 16, WORLD_SIZE / 8, WORLD_SIZE / 8);
-    // Deliberately non-monotonic IDs. The first dynamic candidate in source
-    // iteration order must win even though its numeric ID is larger.
-    let first_target = player_at(700, WORLD_SIZE / 4, WORLD_SIZE / 8, WORLD_SIZE / 8);
-    let second_target = player_at(4, WORLD_SIZE / 4, WORLD_SIZE / 8, WORLD_SIZE / 8);
+    let player = player_at(
+        100,
+        1_024 * COORD_SCALE,
+        2_048 * COORD_SCALE,
+        2_048 * COORD_SCALE,
+    );
+    // The two targets overlap the player after a short movement. Their IDs
+    // are deliberately non-monotonic: source iteration order must win.
+    let first_target = player_at(
+        700,
+        1_030 * COORD_SCALE,
+        2_048 * COORD_SCALE,
+        2_048 * COORD_SCALE,
+    );
+    let second_target = player_at(
+        4,
+        1_030 * COORD_SCALE,
+        2_048 * COORD_SCALE,
+        2_048 * COORD_SCALE,
+    );
 
     for cell_size in [128, 32, 8] {
         let (layout, trace) = run_against_all_layouts(
