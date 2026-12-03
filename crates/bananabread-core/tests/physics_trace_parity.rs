@@ -387,7 +387,7 @@ struct PhysicsTrace {
     events: Vec<TraceEvent>,
     // Position updates applied to the remaining entities in source iteration
     // order after the player mover, within the same physics-cache generation.
-    sequential_entity_updates: Vec<(u32, EntityId, [i32; 3])>,
+    sequential_entity_updates: Vec<(usize, u32, EntityId, [i32; 3])>,
     static_contacts: u32,
     dynamic_contacts: u32,
     total_octree_nodes_visited: u64,
@@ -597,10 +597,25 @@ fn run_trace(
     let mut total_octree_nodes_visited = 0_u64;
     let mut total_dynamic_candidates_examined = 0_u64;
 
-    // physicsframe() invalidates once; several nominal 5 ms steps can execute
-    // under this same dynamic-cache generation.
+    // updateworld() calls physicsframe() once, then advances remote players,
+    // AI, movables and monsters before it calls moveplayer() for the local
+    // player. These fixture targets stand in for those earlier dynamic movers.
+    // All updates share this one source-cache generation.
     cache.begin_frame();
+    for order in 0..bodies.len() {
+        if order == player_order || !bodies[order].alive {
+            continue;
+        }
+        for physics_step in 0..PHYS_STEPS {
+            bodies[order].position[1] += order as i32;
+            let moved = bodies[order];
+            cache.update_entity(moved.id, moved.bounds2(), true);
+            sequential_entity_updates.push((order, physics_step, moved.id, moved.position));
+        }
+    }
 
+    // The local player's complete moveplayer() sequence happens after the
+    // other updateworld() movers have run for this presentation frame.
     for physics_step in 0..PHYS_STEPS {
         let mut direction = [per_substep, 0, 0];
         let mut substep = 0;
@@ -683,26 +698,12 @@ fn run_trace(
             }
         }
 
-        // Sour updates this entity's cache after all moveres subdivisions
-        // for the nominal step. updateworld then advances later dynamic entities
-        // in source iteration order without changing the frame generation.
+        // Sour's moveplayer() calls updatedynentcache() after all moveres
+        // subdivisions for each nominal physics step, while retaining this
+        // physicsframe() generation.
         let player = bodies[player_order];
         if player.alive {
             cache.update_entity(player_id, player.bounds2(), true);
-        }
-
-        // Deterministic target motion is intentionally simple: each later
-        // entity advances one additional unit along +Y per nominal step.
-        // Its purpose is to exercise source-compatible sequential cache
-        // updates while the moving player continues querying the same frame.
-        for order in 0..bodies.len() {
-            if order == player_order || !bodies[order].alive {
-                continue;
-            }
-            bodies[order].position[1] += order as i32;
-            let moved = bodies[order];
-            cache.update_entity(moved.id, moved.bounds2(), true);
-            sequential_entity_updates.push((physics_step, moved.id, moved.position));
         }
     }
 
@@ -907,7 +908,15 @@ fn dynamic_collision_candidate_order_and_incremental_updates_match_for_all_layou
         assert!(trace
             .sequential_entity_updates
             .windows(2)
-            .all(|updates| updates[0].0 <= updates[1].0));
+            .all(|updates| {
+                (updates[0].0, updates[0].1) <= (updates[1].0, updates[1].1)
+            }));
+        // The source updateworld() advances each earlier dynamic mover fully
+        // before starting the local player's moveplayer() sequence.
+        assert!(trace
+            .sequential_entity_updates
+            .iter()
+            .all(|update| update.2 != EntityId(100)));
         assert!(trace.total_octree_nodes_visited > 0);
         assert!(trace.total_dynamic_candidates_examined > 0);
         assert!(trace
