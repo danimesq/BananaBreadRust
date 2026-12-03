@@ -1004,9 +1004,15 @@ fn dynamic_collision_candidate_order_and_incremental_updates_match_for_all_layou
             cell_size,
         );
         match cell_size {
-            128 => assert_eq!(layout, SpatialLayout::DenseCsr),
-            32 => assert_eq!(layout, SpatialLayout::GenerationStamped),
-            8 => assert_eq!(layout, SpatialLayout::SparseSorted),
+            value if value == 128 * COORD_SCALE => {
+                assert_eq!(layout, SpatialLayout::DenseCsr)
+            }
+            value if value == 32 * COORD_SCALE => {
+                assert_eq!(layout, SpatialLayout::GenerationStamped)
+            }
+            value if value == 8 * COORD_SCALE => {
+                assert_eq!(layout, SpatialLayout::SparseSorted)
+            }
             _ => unreachable!(),
         }
 
