@@ -403,7 +403,8 @@ struct PhysicsTrace {
 trait CandidateCache {
     fn begin_frame(&mut self);
     fn query_cell(&mut self, x: i32, y: i32) -> Vec<EntityId>;
-    fn update_entity(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool);
+    fn set_entity_state(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool);
+    fn finish_entity_move(&mut self, id: EntityId);
 }
 
 impl CandidateCache for SourceDynEntCache {
@@ -415,8 +416,12 @@ impl CandidateCache for SourceDynEntCache {
         SourceDynEntCache::query_cell(self, x, y)
     }
 
-    fn update_entity(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool) {
-        SourceDynEntCache::update_entity(self, id, bounds, alive);
+    fn set_entity_state(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool) {
+        SourceDynEntCache::set_entity_state(self, id, bounds, alive);
+    }
+
+    fn finish_entity_move(&mut self, id: EntityId) {
+        SourceDynEntCache::finish_entity_move(self, id);
     }
 }
 
@@ -434,9 +439,15 @@ impl CandidateCache for AdaptiveCache {
             .to_vec()
     }
 
-    fn update_entity(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool) {
+    fn set_entity_state(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool) {
         self.0
-            .update_entity(id, bounds, alive)
+            .set_entity_state(id, bounds, alive)
+            .expect("moved entity must be known");
+    }
+
+    fn finish_entity_move(&mut self, id: EntityId) {
+        self.0
+            .finish_entity_move(id)
             .expect("moved entity must be known");
     }
 }
@@ -608,7 +619,8 @@ fn run_trace(
         for physics_step in 0..PHYS_STEPS {
             bodies[order].position[1] += per_physics_step * order as i32;
             let moved = bodies[order];
-            cache.update_entity(moved.id, moved.bounds2(), true);
+            cache.set_entity_state(moved.id, moved.bounds2(), moved.alive);
+            cache.finish_entity_move(moved.id);
             sequential_entity_updates.push((order, physics_step, moved.id, moved.position));
         }
     }
@@ -629,6 +641,11 @@ fn run_trace(
             }
 
             let moved_body = bodies[player_order];
+            // A fresh source cache miss scans live physent pointers, so it
+            // must see this temporary substep position immediately. Existing
+            // cache hits remain frozen until finish_entity_move() below.
+            cache.set_entity_state(player_id, moved_body.bounds2(), moved_body.alive);
+
             let (static_normal, octree_visits) = octree.collide(moved_body, direction);
             total_octree_nodes_visited += u64::from(octree_visits);
 
@@ -652,6 +669,10 @@ fn run_trace(
 
             if let Some((kind, normal)) = contact {
                 bodies[player_order].position = old_position;
+                // collide()/move() restores d->o on failure before trying
+                // another spatial subdivision. Fresh misses must see it.
+                let restored = bodies[player_order];
+                cache.set_entity_state(player_id, restored.bounds2(), restored.alive);
                 let dot =
                     direction[0] * normal[0] + direction[1] * normal[1] + direction[2] * normal[2];
                 for axis in 0..3 {
@@ -701,9 +722,7 @@ fn run_trace(
         // subdivisions for each nominal physics step, while retaining this
         // physicsframe() generation.
         let player = bodies[player_order];
-        if player.alive {
-            cache.update_entity(player_id, player.bounds2(), true);
-        }
+        cache.finish_entity_move(player_id);
     }
 
     PhysicsTrace {
