@@ -91,21 +91,25 @@ impl SourceDynEntCache {
         slot.entity_ids.clone()
     }
 
-    /// Mirrors the source update hook: update state first, then append the
-    /// entity to already-materialized destination cells without removing old
-    /// candidates from any cell.
-    pub fn update_entity(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool) {
+    /// Updates the live pointer-observed state without invoking the append hook.
+    pub fn set_entity_state(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool) {
         let order = *self.id_to_order.get(&id).expect("known reference entity");
         self.entities[order].bounds = bounds;
         self.entities[order].alive = alive;
+    }
+
+    /// Mirrors updatedynentcache(), called after the mover's complete physics step.
+    pub fn finish_entity_move(&mut self, id: EntityId) {
+        let order = *self.id_to_order.get(&id).expect("known reference entity");
+        let entity = self.entities[order];
 
         // The source movement path invokes updatedynentcache() only while
         // the moving entity is still CS_ALIVE.
-        if alive {
+        if entity.alive {
             if let Some((min_x, min_y, max_x, max_y)) =
-                bounds.source_update_cell_range(self.cell_size, self.grid_width, self.grid_height)
+                entity.bounds.source_update_cell_range(self.cell_size, self.grid_width, self.grid_height)
             {
-                // Same loop order as Sour's loopdynentcache(): X outside, Y inside.
+                // Same source loopdynentcache() nesting: X outside, Y inside.
                 for cell_x in min_x..=max_x {
                     for cell_y in min_y..=max_y {
                         let slot = &mut self.slots[source_dynent_hash(cell_x, cell_y)];
@@ -121,6 +125,12 @@ impl SourceDynEntCache {
                 }
             }
         }
+    }
+
+    /// Convenience helper for an entity update completed without intervening queries.
+    pub fn update_entity(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool) {
+        self.set_entity_state(id, bounds, alive);
+        self.finish_entity_move(id);
     }
 
     pub fn entities(&self) -> &[DynamicEntity] {
