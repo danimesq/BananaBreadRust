@@ -176,3 +176,124 @@ fn frame_generation_discards_stale_candidates_but_keeps_cache_allocations() {
     pair(&mut source, &mut optimized, 0, 0); // fresh fill no longer includes ID 5
     pair(&mut source, &mut optimized, 2, 2);
 }
+
+/// Deterministic LCG so this stress trace is reproducible and dependency-free.
+fn next_random(state: &mut u32) -> u32 {
+    *state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+    *state
+}
+
+fn random_bounds(state: &mut u32) -> bananabread_core::spatial::Aabb2i32 {
+    let min_x = (next_random(state) % 4_400) as i32 - 160;
+    let min_y = (next_random(state) % 4_400) as i32 - 160;
+    let width = (next_random(state) % 320 + 1) as i32;
+    let height = (next_random(state) % 320 + 1) as i32;
+    bounds(min_x, min_y, min_x + width, min_y + height)
+}
+
+fn random_cell(state: &mut u32, grid_width: i32, grid_height: i32) -> (i32, i32) {
+    let x = (next_random(state) % (grid_width as u32 + 4)) as i32 - 2;
+    let y = (next_random(state) % (grid_height as u32 + 4)) as i32 - 2;
+    (x, y)
+}
+
+#[test]
+fn long_deterministic_query_move_death_and_frame_traces_match_all_layouts() {
+    const ENTITY_COUNT: usize = 96;
+    const GRID_WIDTH: i32 = 32;
+    const GRID_HEIGHT: i32 = 32;
+    const CELL_SIZE: i32 = 128;
+    const OPERATIONS: usize = 4_096;
+
+    let entities: Vec<_> = (0..ENTITY_COUNT)
+        .map(|order| {
+            let x = (order % 12) as i32 * 300 + 16;
+            let y = (order / 12) as i32 * 300 + 16;
+            DynamicEntity::new(
+                EntityId(10_000 + (ENTITY_COUNT - order) as u32),
+                bounds(x, y, x + 48, y + 48),
+                true,
+            )
+        })
+        .collect();
+
+    let layout_configs = [
+        (
+            SpatialLayout::DenseCsr,
+            BroadPhaseConfig {
+                build_after_cache_misses: 4,
+                ..BroadPhaseConfig::default()
+            },
+        ),
+        (
+            SpatialLayout::GenerationStamped,
+            BroadPhaseConfig {
+                build_after_cache_misses: 4,
+                dense_cell_limit: 64,
+                stamped_cell_limit: 2_048,
+            },
+        ),
+        (
+            SpatialLayout::SparseSorted,
+            BroadPhaseConfig {
+                build_after_cache_misses: 4,
+                dense_cell_limit: 64,
+                stamped_cell_limit: 512,
+            },
+        ),
+    ];
+
+    for (expected_layout, config) in layout_configs {
+        let mut source =
+            SourceDynEntCache::new(CELL_SIZE, GRID_WIDTH, GRID_HEIGHT, &entities);
+        let mut optimized = AdaptiveDynEntCache::with_config(
+            CELL_SIZE,
+            GRID_WIDTH,
+            GRID_HEIGHT,
+            &entities,
+            config,
+        )
+        .expect("valid randomized cache");
+        assert_eq!(optimized.layout(), expected_layout);
+
+        let mut random = 0xBADC_0FFE_u32 ^ (expected_layout as u32);
+        for operation in 0..OPERATIONS {
+            let roll = next_random(&mut random);
+            if roll % 211 == 0 {
+                source.begin_frame();
+                optimized.begin_frame();
+                continue;
+            }
+
+            if roll % 4 == 0 {
+                let order = (next_random(&mut random) as usize) % ENTITY_COUNT;
+                let id = entities[order].id;
+                let next_bounds = random_bounds(&mut random);
+                let alive = next_random(&mut random) % 5 != 0;
+
+                source.update_entity(id, next_bounds, alive);
+                optimized
+                    .update_entity(id, next_bounds, alive)
+                    .expect("random update refers to a known entity");
+
+                // Query immediately after the update so both already-materialized
+                // cells and fresh fills are compared at every transition.
+                for _ in 0..3 {
+                    let (x, y) = random_cell(&mut random, GRID_WIDTH, GRID_HEIGHT);
+                    pair(&mut source, &mut optimized, x, y);
+                }
+            } else {
+                let (x, y) = random_cell(&mut random, GRID_WIDTH, GRID_HEIGHT);
+                pair(&mut source, &mut optimized, x, y);
+            }
+
+            // Include repeat queries to exercise frozen cache hits and direct-map
+            // slot replacement separately from unique-cell misses.
+            if operation % 7 == 0 {
+                let (x, y) = random_cell(&mut random, GRID_WIDTH, GRID_HEIGHT);
+                pair(&mut source, &mut optimized, x, y);
+                pair(&mut source, &mut optimized, x, y);
+            }
+        }
+    }
+}
