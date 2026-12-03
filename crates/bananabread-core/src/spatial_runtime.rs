@@ -394,8 +394,10 @@ impl AdaptiveDynEntCache {
             if let Some((min_x, min_y, max_x, max_y)) =
                 bounds.source_update_cell_range(self.cell_size, self.grid_width, self.grid_height)
             {
-                for cell_y in min_y..=max_y {
-                    for cell_x in min_x..=max_x {
+                // Keep the source loopdynentcache() nesting exactly:
+                // X is the outer loop and Y is the inner loop.
+                for cell_x in min_x..=max_x {
+                    for cell_y in min_y..=max_y {
                         let slot_index = source_hash(cell_x, cell_y);
                         let slot = &mut self.slots[slot_index];
 
