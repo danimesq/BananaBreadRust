@@ -299,3 +299,49 @@ fn long_deterministic_query_move_death_and_frame_traces_match_all_layouts() {
         }
     }
 }
+
+#[test]
+fn in_flight_state_updates_affect_misses_but_not_frozen_hits_until_finish() {
+    let entity = DynamicEntity::new(EntityId(7), bounds(10, 10, 20, 20), true);
+    let config = BroadPhaseConfig {
+        build_after_cache_misses: 1,
+        ..BroadPhaseConfig::default()
+    };
+    let mut source = SourceDynEntCache::new(128, 8, 8, &[entity]);
+    let mut optimized =
+        AdaptiveDynEntCache::with_config(128, 8, 8, &[entity], config).expect("valid cache");
+
+    // Build the snapshot, then freeze the destination's first cell while it
+    // is still empty. The neighboring cell remains unmaterialized.
+    pair(&mut source, &mut optimized, 0, 0);
+    pair(&mut source, &mut optimized, 4, 0);
+    assert!(optimized.index_ready());
+    assert!(source.query_cell(4, 0).is_empty());
+
+    let moved_bounds = bounds(520, 10, 650, 20); // overlaps cells 4 and 5
+    source.set_entity_state(EntityId(7), moved_bounds, true);
+    optimized
+        .set_entity_state(EntityId(7), moved_bounds, true)
+        .expect("known live entity");
+
+    // Before updatedynentcache(), a fresh miss sees the pointer's current
+    // position, but the already-materialized cell remains frozen and empty.
+    pair(&mut source, &mut optimized, 5, 0);
+    pair(&mut source, &mut optimized, 4, 0);
+    assert_eq!(
+        optimized.query_cell(4, 0).expect("frozen destination"),
+        &[]
+    );
+
+    // The end-of-move hook appends to cell 4, while cell 5 avoids duplication.
+    source.finish_entity_move(EntityId(7));
+    optimized
+        .finish_entity_move(EntityId(7))
+        .expect("finish known entity movement");
+    pair(&mut source, &mut optimized, 4, 0);
+    pair(&mut source, &mut optimized, 5, 0);
+
+    // Old materialized cells retain conservative stale candidates.
+    pair(&mut source, &mut optimized, 0, 0);
+}
+
