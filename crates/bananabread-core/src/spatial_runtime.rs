@@ -628,9 +628,11 @@ mod tests {
     #[test]
     fn sparse_fallback_caps_generation_header_memory_for_unusual_grids() {
         let entity = DynamicEntity::new(EntityId(1), bounds(1, 1, 2, 2), true);
-        let mut config = BroadPhaseConfig::default();
-        config.dense_cell_limit = 16;
-        config.stamped_cell_limit = 32;
+        let config = BroadPhaseConfig {
+            dense_cell_limit: 16,
+            stamped_cell_limit: 32,
+            ..BroadPhaseConfig::default()
+        };
 
         let cache =
             AdaptiveDynEntCache::with_config(128, 8, 8, &[entity], config).expect("sparse grid");
