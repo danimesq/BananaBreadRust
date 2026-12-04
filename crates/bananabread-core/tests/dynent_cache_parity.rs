@@ -255,17 +255,17 @@ fn long_deterministic_query_move_death_and_frame_traces_match_all_layouts() {
         let mut random = 0xBADC_0FFE_u32 ^ layout_index as u32;
         for operation in 0..OPERATIONS {
             let roll = next_random(&mut random);
-            if roll % 211 == 0 {
+            if roll.is_multiple_of(211) {
                 source.begin_frame();
                 optimized.begin_frame();
                 continue;
             }
 
-            if roll % 4 == 0 {
+            if roll.is_multiple_of(4) {
                 let order = (next_random(&mut random) as usize) % ENTITY_COUNT;
                 let id = entities[order].id;
                 let next_bounds = random_bounds(&mut random);
-                let alive = next_random(&mut random) % 5 != 0;
+                let alive = !next_random(&mut random).is_multiple_of(5);
 
                 source.update_entity(id, next_bounds, alive);
                 optimized
