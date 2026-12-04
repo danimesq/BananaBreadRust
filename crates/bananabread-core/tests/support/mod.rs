@@ -130,13 +130,10 @@ impl SourceDynEntCache {
     }
 
     /// Convenience helper for an entity update completed without intervening queries.
+    #[allow(dead_code)] // This shared fixture helper is used by only one integration-test crate.
     pub fn update_entity(&mut self, id: EntityId, bounds: Aabb2i32, alive: bool) {
         self.set_entity_state(id, bounds, alive);
         self.finish_entity_move(id);
-    }
-
-    pub fn entities(&self) -> &[DynamicEntity] {
-        &self.entities
     }
 }
 
