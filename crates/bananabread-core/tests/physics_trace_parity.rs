@@ -722,7 +722,6 @@ fn run_trace(
         // Sour's moveplayer() calls updatedynentcache() after all moveres
         // subdivisions for each nominal physics step, while retaining this
         // physicsframe() generation.
-        let player = bodies[player_order];
         cache.finish_entity_move(player_id);
     }
 
