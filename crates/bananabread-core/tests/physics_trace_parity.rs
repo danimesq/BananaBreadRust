@@ -14,7 +14,7 @@
 //! - game/src/engine/physics.cpp: collide(), plcollide(), ellipsecollide(),
 //!   moveplayer() and updatedynentcache();
 //! - game/src/engine/octa.h: octaboxoverlap() / loopoctabox().
-//! See docs/movement-reference.md for the pinned source revision and context.
+//!   See docs/movement-reference.md for the pinned source revision and context.
 //!
 //! The fixture's solid axis-aligned cube leaf uses the source's
 //! fuzzycollidesolid() face selection for default COLLIDE_ELLIPSE entities.
@@ -520,6 +520,7 @@ fn source_ellipse_contact(body: Body, direction: [i32; 3], other: Body) -> Optio
     None
 }
 
+#[allow(clippy::too_many_arguments)] // Keep the source-shaped query parameters explicit in this fixture.
 fn dynamic_contact(
     body: Body,
     direction: [i32; 3],
@@ -612,13 +613,13 @@ fn run_trace(
     // player. These fixture targets stand in for those earlier dynamic movers.
     // All updates share this one source-cache generation.
     cache.begin_frame();
-    for order in 0..bodies.len() {
-        if order == player_order || !bodies[order].alive {
+    for (order, body) in bodies.iter_mut().enumerate() {
+        if order == player_order || !body.alive {
             continue;
         }
         for physics_step in 0..PHYS_STEPS {
-            bodies[order].position[1] += per_physics_step * order as i32;
-            let moved = bodies[order];
+            body.position[1] += per_physics_step * order as i32;
+            let moved = *body;
             cache.set_entity_state(moved.id, moved.bounds2(), moved.alive);
             cache.finish_entity_move(moved.id);
             sequential_entity_updates.push((order, physics_step, moved.id, moved.position));
