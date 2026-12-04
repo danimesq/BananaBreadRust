@@ -14,8 +14,8 @@ fn fixture_entities() -> Vec<DynamicEntity> {
     // follow iter-dynent order, not numeric ID order.
     (0..64)
         .map(|order| {
-            let x = (order % 8) as i32 * 128 + 8;
-            let y = (order / 8) as i32 * 128 + 8;
+            let x = (order % 8) * 128 + 8;
+            let y = (order / 8) * 128 + 8;
             DynamicEntity::new(
                 EntityId(100 - order as u32),
                 bounds(x, y, x + 20, y + 20),
