@@ -34,8 +34,10 @@ jobs:
       - name: Run core Clippy
         run: cargo clippy --package bananabread-core --lib --tests -- -D warnings
 
-      - name: Compile spatial broad-phase benchmark
-        run: cargo bench --package bananabread-core --bench spatial_broadphase --no-run
+      - name: Compile spatial broad-phase benchmarks
+        run: |
+          cargo bench --package bananabread-core --bench spatial_broadphase --no-run
+          cargo bench --package bananabread-core --bench spatial_movers --no-run
 
       # Diagnostic only: hosted-runner timings are recorded, never used as a CI gate.
       - name: Record benchmark runner
@@ -45,7 +47,9 @@ jobs:
           lscpu | grep -E 'Model name|CPU\(s\)|Architecture'
 
       - name: Run synthetic broad-phase benchmark (non-gating)
-        run: cargo bench --package bananabread-core --bench spatial_broadphase
+        run: |
+          cargo bench --package bananabread-core --bench spatial_broadphase
+          cargo bench --package bananabread-core --bench spatial_movers
 
       - name: Check core WebAssembly compilation
         run: cargo check --package bananabread-core --target wasm32-unknown-unknown
