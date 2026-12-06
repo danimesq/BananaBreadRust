@@ -107,15 +107,15 @@ fn setup_scene(
     commands.spawn((
         PointLight {
             intensity: 1_500_000.0,
-            range: 100.0,
+            range: 10.0,
             ..default()
         },
-        Transform::from_xyz(4.0, 8.0, 4.0),
+        Transform::from_xyz(0.4, 0.8, 0.4),
     ));
 
     commands.spawn((
         Camera3d::default(),
-        Transform::from_xyz(-8.0, 7.0, 12.0).looking_at(Vec3::new(0.0, 0.75, 0.0), Vec3::Y),
+        Transform::from_xyz(-0.8, 1.45, 1.2).looking_at(Vec3::new(0.0, 0.75, 0.0), Vec3::Y),
         GameplayCamera,
     ));
 
@@ -172,7 +172,8 @@ fn sync_player_visual(
 
     // Follow the core-owned entity so the moving player stays visible in the slice.
     for mut transform in &mut cameras {
-        transform.translation = player_position + Vec3::new(-8.0, 7.0, 12.0);
+        transform.translation =
+            player_position + Vec3::new(-8.0, 7.0, 12.0) * CUBE_UNITS_TO_METRES as f32;
         transform.look_at(player_position, Vec3::Y);
     }
 }
