@@ -35,7 +35,11 @@ pub struct Vec3 {
 }
 
 impl Vec3 {
-    const ZERO: Self = Self { x: 0.0, y: 0.0, z: 0.0 };
+    const ZERO: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
 
     const fn new(x: f64, y: f64, z: f64) -> Self {
         Self { x, y, z }
@@ -241,7 +245,7 @@ impl Player {
 
         // Sour's exponential velocity interpolation. The current slice has no
         // water or slope surfaces, so only the floor (6) and fall (30) cases apply.
-        let friction = if grounded_at_step_start { 6.0 } else { 30.0 };
+        let friction: f64 = if grounded_at_step_start { 6.0 } else { 30.0 };
         let retained_fraction = (1.0 - 1.0 / friction).powf(STEP_MS / 20.0);
         self.velocity = Vec3::new(
             desired.x + (self.velocity.x - desired.x) * retained_fraction,
@@ -332,7 +336,9 @@ impl PhysicsWorld {
             .checked_add(elapsed_us)
             .ok_or(PhysicsError::ElapsedTimeOverflow)?;
         let steps = accumulated / PHYSICS_STEP_US;
-        self.tick.checked_add(steps).ok_or(PhysicsError::TickOverflow)?;
+        self.tick
+            .checked_add(steps)
+            .ok_or(PhysicsError::TickOverflow)?;
 
         self.elapsed_accumulator_us = accumulated % PHYSICS_STEP_US;
         for _ in 0..steps {
