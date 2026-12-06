@@ -225,10 +225,7 @@ fn stamped_indexed_frame(
 }
 
 /// Runs the actual adaptive runtime cache, including its lazy-to-indexed transition.
-fn adaptive_frame(
-    cache: &mut AdaptiveDynEntCache,
-    queries: &[(i32, i32)],
-) -> usize {
+fn adaptive_frame(cache: &mut AdaptiveDynEntCache, queries: &[(i32, i32)]) -> usize {
     cache.begin_frame();
     queries
         .iter()
