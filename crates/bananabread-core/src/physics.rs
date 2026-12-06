@@ -404,6 +404,24 @@ mod tests {
     }
 
     #[test]
+    fn backward_only_movement_uses_the_source_longitudinal_speed_bonus() {
+        let mut world = PhysicsWorld::new();
+        let input = PhysicsInput {
+            backward: true,
+            ..PhysicsInput::default()
+        };
+
+        for _ in 0..200 {
+            world.step_fixed(input).expect("tick counter fits");
+        }
+
+        let player = world.snapshot().player;
+        let retained_fraction = (1.0_f64 - 1.0 / 6.0).powf(5.0 / 20.0);
+        let expected_speed = 130.0 * (1.0 - retained_fraction.powi(200));
+        assert!((player.velocity.y + expected_speed).abs() < 1e-9);
+    }
+
+    #[test]
     fn diagonal_movement_is_normalized_before_source_speed_interpolation() {
         let mut world = PhysicsWorld::new();
         let input = PhysicsInput {
