@@ -114,6 +114,40 @@ At 8 unique cells, rebuilding is still wasteful. At 32 unique cells, the index w
 
 These numbers are one hosted-runner sample, not a stable performance claim. Queries are synthetic and globally scattered rather than generated from actual player traces; entity movement, the source's same-frame update hook, static octree traversal and narrow-phase collision are not included. The result is useful for choosing the next experiment, not for claiming a faster game.
 
+
+## Runtime-policy benchmark (P5 follow-up)
+
+The benchmark now includes the actual `AdaptiveDynEntCache` runtime as a fifth
+strategy, alongside the source-style reference cache and the three underlying
+snapshot layouts. It constructs the bounded runtime cache once per workload,
+then measures complete frames through its public `begin_frame()` and
+`query_cell()` API. This exercises the real lazy path, the configurable miss
+threshold, layout selection, cache-slot hits/evictions, and snapshot build
+inside the timed path rather than approximating the adaptive policy in the
+benchmark itself.
+
+Before timing, each queried cell's ordered candidate slice is compared with
+the source-style cache. The full-frame candidate checksum is also compared
+before any timings are accepted. The CSV adds runtime median nanoseconds per
+frame, relative time against the source-style baseline, cache hits, cache
+misses, and the number of index builds. The runtime counters are sampled from
+the final measured frame and should be read together with the query workload.
+
+This new measurement still uses static entity bounds during each timed frame.
+Same-frame movement, death/revival, stale materialized candidates and delayed
+movement completion remain covered by the deterministic differential tests in
+`tests/dynent_cache_parity.rs`, not by the timed matrix yet. A follow-up
+measurement should add representative mover traces only after their candidate
+order and state-transition semantics are kept identical between the source
+reference and adaptive runtime.
+
+The benchmark therefore answers a narrower but more useful question than the
+old index-only matrix: **what does the implemented adaptive runtime cost for
+the same static-frame query workload?** It still does not measure the full
+physics step, static octree, narrow phase, rendering, or native-versus-WASM
+performance. Do not convert the CSV's relative ratios into a whole-engine
+speedup claim.
+
 ## Important integration boundary
 
 The first index prototype is **not wired into gameplay**. The source cache has an incremental mid-frame contract: updatedynentcache() inserts an entity into cells after it moves, while stale entries may remain as conservative extra candidates until the next frame. A read-only CSR index does not implement that behavior.
