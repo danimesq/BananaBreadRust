@@ -64,13 +64,43 @@ try {
   await page.waitForFunction((previous) => Number(document.documentElement.getAttribute("data-p5-player-y")) > previous + 0.1, beforeY, { timeout: 5_000 });
   const afterY = await page.evaluate(() => Number(document.documentElement.getAttribute("data-p5-player-y")));
   assert.ok(afterY > beforeY + 0.1, "W input must move the core-owned player in the browser");
-  assert.deepEqual(failedResponses, [], `browser HTTP errors: ${JSON.stringify(failedResponses)}`);
-  assert.deepEqual(errors, [], `browser reported errors: ${errors.join("; ")}`);
+  // Bevy probes an optional .meta sidecar before falling back to default asset
+  // metadata. The glTF itself must still load and instantiate successfully.
+  const optionalMetadataMisses = failedResponses.filter(
+    (response) =>
+      response.status === 404 &&
+      response.url.endsWith("/assets/models/p5_ground.gltf.meta"),
+  );
+  const unexpectedResponses = failedResponses.filter(
+    (response) => !optionalMetadataMisses.includes(response),
+  );
+  const generic404Messages = errors.filter((message) =>
+    /Failed to load resource:.*404/.test(message),
+  );
+  const otherConsoleErrors = errors.filter(
+    (message) => !/Failed to load resource:.*404/.test(message),
+  );
+
+  assert.deepEqual(
+    unexpectedResponses,
+    [],
+    `unexpected browser HTTP errors: ${JSON.stringify(unexpectedResponses)}`,
+  );
+  assert.ok(
+    generic404Messages.length <= optionalMetadataMisses.length,
+    `unmatched browser 404 console messages: ${generic404Messages.join("; ")}`,
+  );
+  assert.deepEqual(
+    otherConsoleErrors,
+    [],
+    `browser reported non-metadata errors: ${otherConsoleErrors.join("; ")}`,
+  );
 
   console.log(JSON.stringify({
     status: "passed",
     renderer,
     importedSceneHttpStatus: assetResponse,
+    optionalMetadataFallbacks: optionalMetadataMisses,
     failedResponses,
     playerYBefore: beforeY,
     playerYAfter: afterY,
