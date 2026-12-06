@@ -1,0 +1,137 @@
+name: Rust CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: Headless core checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      # Keep this job truly headless. The Bevy crate is validated separately
+      # after installing the platform libraries required by its window backend.
+      - name: Run core tests
+        run: cargo test --package bananabread-core --lib --tests
+
+      - name: Run core Clippy
+        run: cargo clippy --package bananabread-core --lib --tests -- -D warnings
+
+      - name: Compile spatial broad-phase benchmarks
+        run: |
+          cargo bench --package bananabread-core --bench spatial_broadphase --no-run
+          cargo bench --package bananabread-core --bench spatial_movers --no-run
+
+      # Diagnostic only: hosted-runner timings are recorded, never used as a CI gate.
+      - name: Record benchmark runner
+        run: |
+          rustc --version --verbose
+          uname -a
+          lscpu | grep -E 'Model name|CPU\(s\)|Architecture'
+
+      - name: Run synthetic broad-phase benchmark (non-gating)
+        run: |
+          cargo bench --package bananabread-core --bench spatial_broadphase
+          cargo bench --package bananabread-core --bench spatial_movers
+
+      - name: Check core WebAssembly compilation
+        run: cargo check --package bananabread-core --target wasm32-unknown-unknown
+
+  renderer-spike:
+    name: Bevy renderer native and WASM profiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust and WebAssembly target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install Linux window-system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            libudev-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxcursor-dev \
+            libxinerama-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxrandr-dev \
+            libxi-dev
+
+      - name: Check native Bevy application
+        run: cargo check --package bananabread-render-spike
+
+      - name: Build WebAssembly with WebGL2 baseline for browser smoke test
+        run: cargo build --package bananabread-render-spike --target wasm32-unknown-unknown --features browser-smoke
+
+      - name: Install matching wasm-bindgen CLI and package browser app
+        run: |
+          version="$(cargo tree --package bananabread-render-spike --target wasm32-unknown-unknown --invert wasm-bindgen --depth 0 --prefix none | sed -n 's/^wasm-bindgen v//p' | head -n 1)"
+          if [ -z "$version" ]; then
+            echo "Could not resolve the wasm-bindgen crate version" >&2
+            exit 1
+          fi
+          echo "Installing wasm-bindgen-cli $version"
+          cargo install wasm-bindgen-cli --version "$version" --locked
+          wasm_artifact="$(find target/wasm32-unknown-unknown -type f -name '*.wasm' -print -quit)"
+          if [ -z "$wasm_artifact" ]; then
+            echo "Cargo built the WASM profile but no .wasm artifact was found" >&2
+            find target/wasm32-unknown-unknown -maxdepth 5 -type f -print
+            exit 1
+          fi
+          echo "Packaging WebAssembly artifact: $wasm_artifact"
+          mkdir --parents web-dist
+          wasm-bindgen "$wasm_artifact" --out-dir web-dist --target web
+          cp crates/bananabread-render-spike/web/index.html web-dist/index.html
+          cp --recursive crates/bananabread-render-spike/assets web-dist/assets
+
+      - name: Install Node.js for browser smoke test
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Install Playwright and Chromium
+        working-directory: crates/bananabread-render-spike/web
+        run: |
+          npm install --no-package-lock
+          npx playwright install --with-deps chromium
+
+      - name: Run real WebGL2 browser smoke test
+        run: |
+          python3 -m http.server 8080 --directory web-dist > /tmp/bananabread-http.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/ >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:8080/ >/dev/null
+          npm --prefix crates/bananabread-render-spike/web run smoke
+
+      - name: Check WebAssembly with WebGPU profile
+        run: cargo check --package bananabread-render-spike --target wasm32-unknown-unknown --features webgpu

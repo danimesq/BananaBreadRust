@@ -1,0 +1,6 @@
+[workspace]
+members = [
+    "crates/bananabread-core",
+    "crates/bananabread-render-spike",
+]
+resolver = "2"
