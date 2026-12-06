@@ -1,0 +1,11 @@
+{
+  "name": "bananabread-render-spike-browser-smoke",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "smoke": "node smoke-test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}

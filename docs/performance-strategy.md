@@ -1,6 +1,6 @@
 # Performance strategy and hot-path experiments
 
-**Status: 2026-12-01.** This document starts a performance-focused implementation track. It does not claim that BananaBreadRust is faster than BananaBread/Sour. The current production core is still only the P1/P2 movement placeholder; its tiny tick is not representative of the engine's real workload.
+**Status: 2026-12-06.** P5 measures the adaptive dynamic-entity cache in two synthetic workloads: static bounds and same-frame movers. Exact ordered candidates are compared with the source-style reference before timings are accepted. The measurements inform the adaptive crossover; they do not claim that BananaBreadRust is faster than BananaBread/Sour or that the whole game is faster.
 
 ## Source paths worth measuring first
 
@@ -114,6 +114,73 @@ At 8 unique cells, rebuilding is still wasteful. At 32 unique cells, the index w
 
 These numbers are one hosted-runner sample, not a stable performance claim. Queries are synthetic and globally scattered rather than generated from actual player traces; entity movement, the source's same-frame update hook, static octree traversal and narrow-phase collision are not included. The result is useful for choosing the next experiment, not for claiming a faster game.
 
+
+## Runtime-policy benchmark (P5 follow-up)
+
+The benchmark now includes the actual `AdaptiveDynEntCache` runtime as a fifth
+strategy, alongside the source-style reference cache and the three underlying
+snapshot layouts. It constructs the bounded runtime cache once per workload,
+then measures complete frames through its public `begin_frame()` and
+`query_cell()` API. This exercises the real lazy path, the configurable miss
+threshold, layout selection, cache-slot hits/evictions, and snapshot build
+inside the timed path rather than approximating the adaptive policy in the
+benchmark itself.
+
+Before timing, each queried cell's ordered candidate slice is compared with
+the source-style cache. The full-frame candidate checksum is also compared
+before any timings are accepted. The CSV adds runtime median nanoseconds per
+frame, relative time against the source-style baseline, cache hits, cache
+misses, and the number of index builds. The runtime counters are sampled from
+the final measured frame and should be read together with the query workload.
+
+This new measurement still uses static entity bounds during each timed frame.
+Same-frame movement, death/revival, stale materialized candidates and delayed
+movement completion remain covered by the deterministic differential tests in
+`tests/dynent_cache_parity.rs`, not by the timed matrix yet. A follow-up
+measurement should add representative mover traces only after their candidate
+order and state-transition semantics are kept identical between the source
+reference and adaptive runtime.
+
+The benchmark therefore answers a narrower but more useful question than the
+old index-only matrix: **what does the implemented adaptive runtime cost for
+the same static-frame query workload?** It still does not measure the full
+physics step, static octree, narrow phase, rendering, or native-versus-WASM
+performance. Do not convert the CSV's relative ratios into a whole-engine
+speedup claim.
+
+
+### First runtime-policy sample
+
+GitHub Actions run [47658885010](https://github.com/danimesq/BananaBreadRust/actions/runs/47658885010),
+commit `d743dbc4fcd357cfbd9c67ef20beb64329672537`, completed the full
+80-workload matrix on Ubuntu 26.04 x86_64, a 4-vCPU AMD EPYC 9V74 hosted
+runner, with rustc 1.100.1. The table below selects representative 8,192-entity
+workloads from that one run. Times are median nanoseconds per complete frame,
+shown here in microseconds; the ratio is source-cache time divided by adaptive
+runtime time.
+
+| World size | Cell queries | Source cache | Adaptive runtime | Ratio |
+|---:|---:|---:|---:|---:|
+| 1,024 | 32 | 1,025.781 µs | 671.982 µs | 1.527× |
+| 1,024 | 128 | 3,987.269 µs | 891.259 µs | 4.474× |
+| 4,096 | 8 | 43.384 µs | 59.499 µs | 0.729× |
+| 4,096 | 32 | 627.857 µs | 460.181 µs | 1.364× |
+| 65,536 | 32 | 474.474 µs | 426.460 µs | 1.113× |
+| 65,536 | 512 | 667.217 µs | 425.380 µs | 1.569× |
+
+The low-query case is a useful loss to keep visible: with eight cell queries
+the adaptive path does not build the index and its runtime bookkeeping costs
+more than the simpler benchmark reference. Once the number of misses crosses
+the configured threshold, the 8,192-entity cases above amortize the build,
+with gains varying by world size and collision pattern. This supports retaining
+the lazy path and treating the miss threshold as tunable, not using an index
+unconditionally.
+
+These are single-run hosted-runner measurements of static entity bounds and
+synthetic query sequences. They are not stable cross-machine ratios and do not
+include moving entities during timed frames, the static octree, narrow phase,
+full player physics, renderer cost, or a Rust-versus-C++ comparison.
+
 ## Important integration boundary
 
 The first index prototype is **not wired into gameplay**. The source cache has an incremental mid-frame contract: updatedynentcache() inserts an entity into cells after it moves, while stale entries may remain as conservative extra candidates until the next frame. A read-only CSR index does not implement that behavior.
@@ -222,3 +289,47 @@ The source references are pinned in `docs/movement-reference.md` and in the
 test module comments. The test is intended to make broad-phase substitutions
 provably non-regressive within the modeled movement path before any production
 gameplay integration.
+
+
+## Same-frame mover benchmark (P5 completion)
+
+The second benchmark, `benches/spatial_movers.rs`, exercises the two-phase
+movement contract rather than only static entity bounds. Each frame moves
+eight dynamic entities through a deterministic closed cell path. For every
+movement, the benchmark materializes destination and origin cells, changes
+the live entity bounds, checks the still-frozen destination entry, calls
+`finish_entity_move()`, then queries the destination and old cell again.
+
+Before any timing, `compare_candidate_trace()` compares each ordered candidate
+slice with the independent source-style 1024-slot cache model at every query
+boundary. This covers the old-cell stale candidate retention, delayed append
+into already-materialized destination cells, and same-frame visibility at
+fresh misses. The timed frame repeats the same movement/query sequence on
+both caches. The benchmark matrix also reports cache hits/misses and index
+builds. It remains non-gating in CI.
+
+Run: [GitHub Actions 47668070396, successful headless benchmark job](https://github.com/danimesq/BananaBreadRust/actions/runs/47668070396/job/146140526321),
+commit `e880be25c4fec62a7ae0536a275d9a86edf50bae`, Ubuntu 26.04 x86_64,
+4-vCPU AMD EPYC 9V74 hosted runner, rustc 1.100.1. One sample of median
+nanoseconds per complete frame:
+
+| Live entities | Movers | Movement operations | Queries | Source cache | Adaptive runtime | Ratio |
+|---:|---:|---:|---:|---:|---:|---:|
+| 512 | 8 | 64 | 320 | 30.6 µs | 39.1 µs | 0.783× |
+| 2,048 | 8 | 64 | 320 | 117.8 µs | 86.2 µs | 1.366× |
+| 8,192 | 8 | 64 | 320 | 452.0 µs | 366.5 µs | 1.233× |
+
+In this trace, the adaptive cache builds one snapshot and records 220 hits and
+100 misses. Each of the 64 mover steps performs five cell queries, for 320
+queries per frame. It loses at 512 entities, where the lazy source scan is
+cheaper, and wins at 2,048 and 8,192 entities. This supports retaining the lazy path
+below the crossover and measuring the real workload rather than forcing an
+index on every map/frame.
+
+These numbers are a single hosted-runner sample with eight movers and a
+synthetic closed path. They are not a map/gameplay trace distribution, a
+whole-physics-step result, or a Rust-versus-C++ comparison. The benchmark
+validates cost and source candidate semantics for this explicit same-frame
+workload; it does not yet wire the adaptive cache into the P5 player's flat
+floor physics or the static octree. That integration is deliberately left for
+a later collision stage, once map and dynamic-entity collision fixtures exist.

@@ -1,31 +1,30 @@
 # Arquitetura Rust
 
-**Status em 01/12/2026:** o core headless mínimo existe; P3 documentou fórmulas de referência; P4 selecionou Bevy 0.20.1 como camada externa. O índice espacial descrito abaixo é experimental e ainda não participa do estado de `World` nem do loop de física.
+**Status em 06/12/2026:** `World` continua como contrato P1/P2 integer-only; `physics::PhysicsWorld` é o slice P5 de jogador físico com passo de 5 ms, acumulador de elapsed time e snapshots. Bevy 0.20.1 consome os snapshots no adapter native/WASM. A CI #137 validou native, WASM/WebGL2, smoke real em Chromium e compilação WASM/WebGPU. Os índices espaciais seguem experimentais e não estão conectados à colisão do jogador P5.
 
 ## Estrutura atual
 
 - Cargo.toml
 - crates/bananabread-core/Cargo.toml
 - crates/bananabread-core/src/lib.rs
+- crates/bananabread-core/src/physics.rs (jogador físico P5, acumulador fixo de 5 ms, input lógico e snapshots)
 - crates/bananabread-core/src/spatial.rs (índice esparso experimental, fora do loop de gameplay)
 - crates/bananabread-core/src/spatial_dense.rs (grid denso CSR experimental, fora do loop de gameplay)
 - crates/bananabread-core/src/spatial_stamped.rs (buckets de endereço direto com geração, experimental e fora do loop de gameplay)
-- crates/bananabread-core/benches/spatial_broadphase.rs (benchmark sintético comparando cache de referência, esparso, denso CSR e geração)
+- crates/bananabread-core/benches/spatial_broadphase.rs (benchmark sintético do cache de referência, esparso, denso CSR, geração e `AdaptiveDynEntCache` real)
+- crates/bananabread-core/benches/spatial_movers.rs (benchmark de movimentação intra-frame contra cache de referência)
 - crates/bananabread-core/examples/headless_demo.rs
 - crates/bananabread-core/tests/source_physics_oracle.rs
 - docs/
 
 ### bananabread-core
 
-Responsabilidades atuais:
+Há dois contratos independentes no core:
 
-- manter o contador de ticks e a posição horizontal do jogador;
-- receber input lógico explícito por tick;
-- resolver controles opostos e movimento diagonal;
-- calcular o próximo estado com aritmética inteira;
-- expor snapshots para testes, replay e futuros adaptadores.
+- `World` / `PlayerInput`: contrato P1/P2 integer-only de 60 Hz, posição horizontal em micrômetros, útil como fixture determinística mínima.
+- `physics::PhysicsWorld` / `PhysicsInput`: slice P5 source-shaped de jogador 3D, velocidade e falling separados, yaw, salto, estado grounded/falling e snapshots para renderização.
 
-O crate de produção não importa Bevy, wgpu, SDL, APIs do navegador, relógio de parede, áudio ou rede. Não há alocação necessária para executar um tick.
+`PhysicsWorld::step_fixed()` avança exatamente um passo nominal de 5 ms. `advance_elapsed_us()` recebe tempo decorrido do host em microssegundos, executa todos os passos completos e preserva o resto inferior a 5 ms. O core não lê relógio de parede nem importa Bevy, wgpu, SDL, APIs do navegador, áudio ou rede. O modelo P5 usa `f64` para transcrever as fórmulas de movimento em ponto flutuante das fontes; isso não altera o contrato inteiro P1/P2.
 
 ### Protótipo de broad phase espacial
 
@@ -33,7 +32,7 @@ O crate de produção não importa Bevy, wgpu, SDL, APIs do navegador, relógio 
 
 Ele **não** está ligado a `World::step`. O caminho Sour atualiza cache entries incrementalmente depois que entidades se movem no mesmo frame; um snapshot imutável não reproduz essa semântica. Antes da integração, precisamos de um overlay incremental ou buckets mutáveis, além de testes diferenciais que provem que nenhum collider possível desaparece.
 
-`benches/spatial_broadphase.rs` mede o custo completo de rebuild + queries contra o cache lazy de referência modelado em Rust, comparando os formatos esparso, denso CSR e geração. É um benchmark sintético para descobrir ponto de equilíbrio, não resultado do jogo inteiro. Detalhes em [performance-strategy.md](performance-strategy.md).
+`benches/spatial_broadphase.rs` mede rebuild + queries contra o cache lazy de referência e também a API real do `AdaptiveDynEntCache`, incluindo caminho lazy, construção do índice e counters. Antes de aceitar os tempos, o benchmark exige igualdade dos candidatos ordenados e do checksum por workload. A matriz cronometrada usa bounds estáticos por frame; os testes diferenciais cobrem mutações intra-frame. É um benchmark sintético, não resultado do jogo inteiro. `benches/spatial_movers.rs` complementa a matriz com oito movers em caminhos fechados e comparação de cada lista ordenada antes de cronometrar, preservando cache hits antigos e append tardio após movimento. Detalhes e amostras dos runners em [performance-strategy.md](performance-strategy.md).
 
 ### Oracle de fontes P3
 
@@ -51,21 +50,21 @@ A análise e os links exatos estão em [movement-reference.md](movement-referenc
 
 ## Determinismo e relógios
 
-- Um chamado a World::step representa exatamente um tick P1/P2.
-- A frequência de 60 Hz pertence ao contrato provisório P1/P2; não é uma afirmação sobre o scheduler original.
-- Coordenadas desse primeiro contrato são inteiros em micrômetros.
-- A simulação mínima não usa ponto flutuante, números aleatórios, threads ou estado global.
-- A mesma sequência ordenada de inputs a partir do mesmo estado deve produzir o mesmo snapshot.
-- Overflow é retornado como erro antes de qualquer mutação, preservando o estado anterior.
+- Um chamado a `World::step()` representa exatamente um tick do contrato P1/P2 de 60 Hz; coordenadas continuam inteiras em micrômetros.
+- Um chamado a `PhysicsWorld::step_fixed()` representa um passo P5 de 5.000 µs, isto é, 200 passos/s em escala nominal.
+- `PhysicsWorld::advance_elapsed_us()` acumula tempo fornecido pelo host, roda zero ou mais passos completos e retém o restante. O mesmo trace de input por um segundo foi comparado em partições de 30, 60 e 144 FPS.
+- O input de P5 é amostrado na borda do frame de apresentação e mantido durante todos os passos liberados por aquele frame.
+- O core não consulta relógio de parede. A apresentação pode variar sem alterar a sequência de passos quando o elapsed time total e os inputs amostrados são iguais.
+- O P5 usa ponto flutuante para refletir as fórmulas fonte; não promete igualdade bit a bit entre todas as arquiteturas ou runtimes.
 
-O P3 encontrou um scheduler de física nominalmente de 5 ms (200 Hz) no BananaBread/Sour, sujeito a time scaling e limitado a 1–5 ms. Há ainda subdivisões espaciais de colisão dentro de um passo de física. Logo, o futuro host deverá separar claramente:
+A física P5 usa o passo fixo nominal de 5 ms, mas ainda não replica o scheduler original inteiro: `game::scaletime`, clamp temporal de 1–5 ms, eventual time scaling, acumulação/arredondamento e interpolação visual entre `newpos`/`deltapos` permanecem pendentes. As dez subdivisões do movimento do jogador são resolução espacial dentro de cada passo, não dez physics ticks.
 
-1. **tempo de simulação:** acumulador e passos explícitos de física;
-2. **subpassos de colisão:** resolução espacial dentro do passo;
-3. **apresentação:** renderização e interpolação entre estados;
-4. **captura de input:** eventos físicos convertidos para input lógico por passo.
+Separar explicitamente:
 
-Não ajustar TICKS_PER_SECOND para 200 de maneira cosmética. Antes, definir a unidade temporal do core e reproduzir o time scaling, a ordem e as fixtures com precisão suficiente. O scheduler de 60 Hz pode continuar como contrato de teste até essa migração ser justificada.
+1. **tempo de simulação:** acumulador e passos fixos de 5 ms;
+2. **subpassos de colisão:** até dez subdivisões espaciais neste slice, com apenas o plano de chão implementado;
+3. **apresentação:** Bevy consome snapshots e acompanha o jogador; interpolação entre snapshots ainda não está implementada;
+4. **captura de input:** Bevy transforma teclas em `PhysicsInput`; o core não conhece tipos de input físicos.
 
 ## Fronteiras planejadas
 
@@ -79,16 +78,18 @@ Input / Host
   - browser / WASM host
   - adaptador de renderer 3D
 
-O core será a fonte do estado de gameplay. O renderer consome snapshots e dados de apresentação; ele não passa a ser autoridade sobre movimento, colisões ou estado de jogo. Da mesma forma, o host coleta teclado/gamepad/toque e converte esses eventos para input lógico, sem levar tipos específicos de plataforma para o core.
+O core é a fonte do estado de gameplay. O adapter Bevy P5 amostra WASD/setas, Q/E e Space, converte para `PhysicsInput`, envia o elapsed time ao `PhysicsWorld` e aplica `PhysicsSnapshot` ao transform visual. A cena de teste é importada como WorldAsset/WorldAssetRoot via glTF autoral; ela não é um mapa BananaBread nem fornece colisão ao core. O recurso opcional browser-smoke publica telemetria read-only no DOM apenas no adapter WASM para que Playwright valide canvas WebGL2, asset carregado/instanciado e deslocamento via W. O renderer não é autoridade sobre movimento ou estado físico. O core e o adapter compilam para native e `wasm32-unknown-unknown`; execução WebGPU é validada em build, enquanto o smoke interativo cobre WebGL2.
 
 ## Próximos contratos
 
 Antes de aumentar o número de crates, definir somente quando a evidência exigir:
 
-- orientação e input relativo a yaw;
-- vetor de velocidade, aceleração interpolada, componente de queda e unidades;
-- gravidade, salto, estado de chão, rampas, água e transições de material;
-- colisão octree, mapmodels, entidades/jogadores e resolução por subpassos;
+- fixtures comparativas de trajetória contra C++ para movimento, aceleração, gravidade e salto;
+- estado completo de physent e input: pitch/roll, flags e condições de `game::allowmove`;
+- scheduler original, time scaling e interpolação de apresentação;
+- rampas, água e transições de material;
+- colisão octree, clip planes, MPR/ellipse, mapmodels, entidades/jogadores e resolução por subpassos;
+- integração do broad phase adaptativo no caminho de colisão somente depois de preservar o comportamento incremental de `updatedynentcache()`;
 - mapa/entidades e carregamento de assets;
 - snapshots de renderização e eventos de áudio;
 - protocolo de replay e, futuramente, sincronização de rede.

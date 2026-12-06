@@ -6,6 +6,7 @@
 
 use bananabread_core::spatial::{Aabb2i32, EntityId, SpatialEntity, SpatialIndex2D};
 use bananabread_core::spatial_dense::DenseSpatialIndex2D;
+use bananabread_core::spatial_runtime::{AdaptiveDynEntCache, DynamicEntity};
 use bananabread_core::spatial_stamped::StampedSpatialIndex2D;
 use std::hint::black_box;
 use std::time::{Duration, Instant};
@@ -223,6 +224,21 @@ fn stamped_indexed_frame(
         .sum()
 }
 
+/// Runs the actual adaptive runtime cache, including its lazy-to-indexed transition.
+fn adaptive_frame(cache: &mut AdaptiveDynEntCache, queries: &[(i32, i32)]) -> usize {
+    cache.begin_frame();
+    queries
+        .iter()
+        .map(|&(x, y)| {
+            cache
+                .query_cell(x, y)
+                .expect("benchmark query must be valid")
+                .iter()
+                .fold(0_usize, |sum, id| sum.wrapping_add(id.0 as usize))
+        })
+        .sum()
+}
+
 fn median_frame_time(mut run_frame: impl FnMut() -> usize) -> Duration {
     for _ in 0..2 {
         black_box(run_frame());
@@ -242,13 +258,17 @@ fn median_frame_time(mut run_frame: impl FnMut() -> usize) -> Duration {
 }
 
 fn main() {
-    println!("world_size,entities,queries,unique_cells,source_hits,source_misses,hash_slots,source_ns_per_frame,sparse_ns_per_frame,dense_ns_per_frame,stamped_ns_per_frame,sparse_speedup,dense_speedup,stamped_speedup");
+    println!("world_size,entities,queries,unique_cells,source_hits,source_misses,hash_slots,source_ns_per_frame,sparse_ns_per_frame,dense_ns_per_frame,stamped_ns_per_frame,adaptive_ns_per_frame,sparse_speedup,dense_speedup,stamped_speedup,adaptive_speedup,adaptive_hits,adaptive_misses,adaptive_index_builds");
 
     for world_size in [1_024, 4_096, 16_384, 65_536] {
         let grid_dimension = world_size / CELL_SIZE;
 
         for entity_count in [128, 512, 2_048, 8_192] {
             let entities = make_entities(entity_count, world_size);
+            let dynamic_entities: Vec<_> = entities
+                .iter()
+                .map(|entity| DynamicEntity::new(entity.id, entity.bounds, true))
+                .collect();
 
             for query_count in [1, 8, 32, 128, 512] {
                 let queries = make_queries(query_count, grid_dimension);
@@ -263,9 +283,17 @@ fn main() {
                 let mut stamped_index =
                     StampedSpatialIndex2D::new(CELL_SIZE, grid_dimension, grid_dimension)
                         .expect("valid bounded benchmark grid");
+                let mut adaptive_cache = AdaptiveDynEntCache::new(
+                    CELL_SIZE,
+                    grid_dimension,
+                    grid_dimension,
+                    &dynamic_entities,
+                )
+                .expect("valid adaptive runtime cache");
 
                 // Compare exact candidate IDs before timing either index.
                 source_cache.begin_frame();
+                adaptive_cache.begin_frame();
                 index
                     .rebuild(&entities)
                     .expect("benchmark scene fits in memory");
@@ -292,6 +320,13 @@ fn main() {
                         stamped_index.query_cell(cell_x, cell_y),
                         "stamped candidates differ for {entity_count} entities at ({cell_x}, {cell_y})"
                     );
+                    assert_eq!(
+                        source_candidates,
+                        adaptive_cache
+                            .query_cell(cell_x, cell_y)
+                            .expect("adaptive runtime query must succeed"),
+                        "adaptive runtime candidates differ for {entity_count} entities at ({cell_x}, {cell_y})"
+                    );
                 }
 
                 // The timed paths consume candidate IDs, not just bucket lengths.
@@ -300,9 +335,11 @@ fn main() {
                 let dense_checksum = dense_indexed_frame(&mut dense_index, &entities, &queries);
                 let stamped_checksum =
                     stamped_indexed_frame(&mut stamped_index, &entities, &queries);
+                let adaptive_checksum = adaptive_frame(&mut adaptive_cache, &queries);
                 assert_eq!(source_checksum, sparse_checksum);
                 assert_eq!(source_checksum, dense_checksum);
                 assert_eq!(source_checksum, stamped_checksum);
+                assert_eq!(source_checksum, adaptive_checksum);
 
                 let source_time =
                     median_frame_time(|| source_frame(&mut source_cache, &entities, &queries));
@@ -314,16 +351,24 @@ fn main() {
                 let stamped_time = median_frame_time(|| {
                     stamped_indexed_frame(&mut stamped_index, &entities, &queries)
                 });
+                let adaptive_time =
+                    median_frame_time(|| adaptive_frame(&mut adaptive_cache, &queries));
+                let adaptive_stats = adaptive_cache.stats();
                 let sparse_speedup = source_time.as_secs_f64() / sparse_time.as_secs_f64();
                 let dense_speedup = source_time.as_secs_f64() / dense_time.as_secs_f64();
                 let stamped_speedup = source_time.as_secs_f64() / stamped_time.as_secs_f64();
+                let adaptive_speedup = source_time.as_secs_f64() / adaptive_time.as_secs_f64();
 
                 println!(
-                    "{world_size},{entity_count},{query_count},{unique_cells},{source_hits},{source_misses},{hash_slots},{},{},{},{},{sparse_speedup:.3},{dense_speedup:.3},{stamped_speedup:.3}",
+                    "{world_size},{entity_count},{query_count},{unique_cells},{source_hits},{source_misses},{hash_slots},{},{},{},{},{},{sparse_speedup:.3},{dense_speedup:.3},{stamped_speedup:.3},{adaptive_speedup:.3},{},{},{}",
                     source_time.as_nanos(),
                     sparse_time.as_nanos(),
                     dense_time.as_nanos(),
-                    stamped_time.as_nanos()
+                    stamped_time.as_nanos(),
+                    adaptive_time.as_nanos(),
+                    adaptive_stats.cache_hits,
+                    adaptive_stats.cache_misses,
+                    adaptive_stats.index_builds
                 );
             }
         }
