@@ -53,6 +53,7 @@ jobs:
   renderer-spike:
     name: Bevy renderer native and WASM profiles
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -79,8 +80,47 @@ jobs:
       - name: Check native Bevy application
         run: cargo check --package bananabread-render-spike
 
-      - name: Check WebAssembly with WebGL2 baseline
-        run: cargo check --package bananabread-render-spike --target wasm32-unknown-unknown
+      - name: Build WebAssembly with WebGL2 baseline for browser smoke test
+        run: cargo build --package bananabread-render-spike --target wasm32-unknown-unknown --features browser-smoke
+
+      - name: Install matching wasm-bindgen CLI and package browser app
+        run: |
+          version="$(cargo tree --package bananabread-render-spike --target wasm32-unknown-unknown --invert wasm-bindgen --depth 0 --prefix none | sed -n 's/^wasm-bindgen v//p' | head -n 1)"
+          if [ -z "$version" ]; then
+            echo "Could not resolve the wasm-bindgen crate version" >&2
+            exit 1
+          fi
+          echo "Installing wasm-bindgen-cli $version"
+          cargo install wasm-bindgen-cli --version "$version" --locked
+          mkdir --parents web-dist
+          wasm-bindgen target/wasm32-unknown-unknown/debug/bananabread_render_spike.wasm --out-dir web-dist --target web
+          cp crates/bananabread-render-spike/web/index.html web-dist/index.html
+          cp --recursive crates/bananabread-render-spike/assets web-dist/assets
+
+      - name: Install Node.js for browser smoke test
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Install Playwright and Chromium
+        working-directory: crates/bananabread-render-spike/web
+        run: |
+          npm install --no-package-lock
+          npx playwright install --with-deps chromium
+
+      - name: Run real WebGL2 browser smoke test
+        run: |
+          python3 -m http.server 8080 --directory web-dist > /tmp/bananabread-http.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/ >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:8080/ >/dev/null
+          npm --prefix crates/bananabread-render-spike/web run smoke
 
       - name: Check WebAssembly with WebGPU profile
         run: cargo check --package bananabread-render-spike --target wasm32-unknown-unknown --features webgpu
