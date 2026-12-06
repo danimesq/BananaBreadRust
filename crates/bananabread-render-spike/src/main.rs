@@ -18,6 +18,9 @@ struct GameplayState {
 #[derive(Component)]
 struct GameplayPlayerVisual;
 
+#[derive(Component)]
+struct GameplayCamera;
+
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -72,10 +75,11 @@ fn setup_scene(
     commands.spawn((
         Camera3d::default(),
         Transform::from_xyz(-8.0, 7.0, 12.0).looking_at(Vec3::new(0.0, 0.75, 0.0), Vec3::Y),
+        GameplayCamera,
     ));
 
     info!(
-        "P5 player physics ready. WASD/arrows move; {TURN_RATE_DESCRIPTION}          Core tick: 5 ms; renderer cadence is independent."
+        "P5 player physics ready. WASD/arrows move; {TURN_RATE_DESCRIPTION} Core tick: 5 ms; renderer cadence is independent."
     );
 }
 
@@ -91,7 +95,7 @@ fn advance_gameplay(
         backward: keyboard.pressed(KeyCode::KeyS) || keyboard.pressed(KeyCode::ArrowDown),
         left: keyboard.pressed(KeyCode::KeyA) || keyboard.pressed(KeyCode::ArrowLeft),
         right: keyboard.pressed(KeyCode::KeyD) || keyboard.pressed(KeyCode::ArrowRight),
-        jump: keyboard.pressed(KeyCode::Space),
+        jump: keyboard.just_pressed(KeyCode::Space),
         turn_left: keyboard.pressed(KeyCode::KeyQ),
         turn_right: keyboard.pressed(KeyCode::KeyE),
     };
@@ -105,7 +109,8 @@ fn advance_gameplay(
 /// Applies the latest immutable core snapshot to the visual transform.
 fn sync_player_visual(
     state: Res<GameplayState>,
-    mut player_visuals: Query<&mut Transform, With<GameplayPlayerVisual>>,
+    mut player_visuals: Query<&mut Transform, (With<GameplayPlayerVisual>, Without<GameplayCamera>)>,
+    mut cameras: Query<&mut Transform, (With<GameplayCamera>, Without<GameplayPlayerVisual>)>,
 ) {
     let player = state.world.snapshot().player;
     let x = player.position.x * CUBE_UNITS_TO_METRES;
@@ -113,8 +118,15 @@ fn sync_player_visual(
     let body_center_z = player.position.z + (player.above_eye - player.eye_height) * 0.5;
     let visual_y = body_center_z * CUBE_UNITS_TO_METRES;
 
+    let player_position = Vec3::new(x as f32, visual_y as f32, z as f32);
     for mut transform in &mut player_visuals {
-        transform.translation = Vec3::new(x as f32, visual_y as f32, z as f32);
+        transform.translation = player_position;
         transform.rotation = Quat::from_rotation_y(player.yaw_degrees.to_radians() as f32);
+    }
+
+    // Follow the core-owned entity so the moving player stays visible in the slice.
+    for mut transform in &mut cameras {
+        transform.translation = player_position + Vec3::new(-8.0, 7.0, 12.0);
+        transform.look_at(player_position, Vec3::Y);
     }
 }
