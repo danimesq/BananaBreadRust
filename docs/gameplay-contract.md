@@ -63,7 +63,7 @@ yaw, estado no chão/ar e tempo no ar. A origem física segue a convenção do
 | Dimensões base | radius 4,1; eyeheight 14; aboveeye 1 |
 | Velocidade base | maxspeed 100 unidades de mundo/s |
 | Aceleração de movimento | interpolação exponencial da velocidade com fricção 6 no chão e 30 no ar |
-| Avanço puro | multiplicador 1,3 no chão; 1,69 no ar |
+| Movimento longitudinal sem strafe (frente/trás) | multiplicador 1,3 no chão; 1,69 no ar |
 | Gravidade | 200 unidades/s², armazenada no vetor falling |
 | Salto | velocidade vertical mínima de 125 |
 | Resolução espacial | 10 subdivisões por passo, somente contra o plano de chão |
