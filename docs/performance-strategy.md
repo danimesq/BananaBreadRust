@@ -308,20 +308,21 @@ fresh misses. The timed frame repeats the same movement/query sequence on
 both caches. The benchmark matrix also reports cache hits/misses and index
 builds. It remains non-gating in CI.
 
-Run: [GitHub Actions 47667492255](https://github.com/danimesq/BananaBreadRust/actions/runs/47667492255),
-commit `76ed85ea17a8415e38e7a41b9658c9a220aa3813`, Ubuntu 26.04 x86_64,
+Run: [GitHub Actions 47668070396](https://github.com/danimesq/BananaBreadRust/actions/runs/47668070396),
+commit `e880be25c4fec62a7ae0536a275d9a86edf50bae`, Ubuntu 26.04 x86_64,
 4-vCPU AMD EPYC 9V74 hosted runner, rustc 1.100.1. One sample of median
 nanoseconds per complete frame:
 
 | Live entities | Movers | Movement operations | Queries | Source cache | Adaptive runtime | Ratio |
 |---:|---:|---:|---:|---:|---:|---:|
-| 512 | 8 | 64 | 384 | 30.8 µs | 38.4 µs | 0.802× |
-| 2,048 | 8 | 64 | 384 | 118.2 µs | 86.8 µs | 1.362× |
-| 8,192 | 8 | 64 | 384 | 452.4 µs | 352.7 µs | 1.283× |
+| 512 | 8 | 64 | 320 | 30.6 µs | 39.1 µs | 0.783× |
+| 2,048 | 8 | 64 | 320 | 117.8 µs | 86.2 µs | 1.366× |
+| 8,192 | 8 | 64 | 320 | 452.0 µs | 366.5 µs | 1.233× |
 
 In this trace, the adaptive cache builds one snapshot and records 220 hits and
-100 misses. It loses at 512 entities, where the lazy source scan is cheaper,
-and wins at 2,048 and 8,192 entities. This supports retaining the lazy path
+100 misses. Each of the 64 mover steps performs five cell queries, for 320
+queries per frame. It loses at 512 entities, where the lazy source scan is
+cheaper, and wins at 2,048 and 8,192 entities. This supports retaining the lazy path
 below the crossover and measuring the real workload rather than forcing an
 index on every map/frame.
 
