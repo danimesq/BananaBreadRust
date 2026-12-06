@@ -62,6 +62,15 @@ The `browser-smoke` feature exposes read-only DOM data attributes from the
 Bevy adapter for the test only. The core remains DOM-free. The default browser
 build does not include this diagnostic feature.
 
+CI run [#137](https://github.com/danimesq/BananaBreadRust/actions/runs/47669659972)
+passed the complete flow: native Bevy, WebAssembly/WebGL2 packaging, Chromium
+smoke, and the separate WebAssembly/WebGPU compile check. The browser smoke
+confirmed canvas creation, glTF loading/instantiation, and player movement
+from W input. Bevy probes an optional `p5_ground.gltf.meta` sidecar; the test
+allows only that exact 404 fallback after the main glTF asset has returned 200
+and the scene has instantiated. Other missing resources and console errors
+remain failures.
+
 For a local run after packaging the WASM app:
 
 ```bash

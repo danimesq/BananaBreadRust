@@ -1,6 +1,6 @@
 # Arquitetura Rust
 
-**Status em 06/12/2026:** `World` continua como contrato P1/P2 integer-only; `physics::PhysicsWorld` é o primeiro slice P5 de jogador físico com passo de 5 ms, acumulador de elapsed time e snapshots. Bevy 0.20.1 consome os snapshots no adapter native/WASM. Os índices espaciais seguem experimentais e não estão conectados à colisão do jogador P5.
+**Status em 06/12/2026:** `World` continua como contrato P1/P2 integer-only; `physics::PhysicsWorld` é o slice P5 de jogador físico com passo de 5 ms, acumulador de elapsed time e snapshots. Bevy 0.20.1 consome os snapshots no adapter native/WASM. A CI #137 validou native, WASM/WebGL2, smoke real em Chromium e compilação WASM/WebGPU. Os índices espaciais seguem experimentais e não estão conectados à colisão do jogador P5.
 
 ## Estrutura atual
 

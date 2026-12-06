@@ -95,6 +95,9 @@ snapshot do core. A telemetria DOM existe somente no adapter WASM quando a
 feature opcional browser-smoke está habilitada; bananabread-core não usa DOM
 nem web-sys. O perfil WASM/WebGPU é compilado separadamente na CI; o teste
 interativo atual cobre WebGL2, não execução WebGPU.
+
+
+**Resultado verificado na CI:** o run [#137](https://github.com/danimesq/BananaBreadRust/actions/runs/47669659972) passou em native, WASM/WebGL2, Playwright/Chromium e WASM/WebGPU. O smoke confirmou o canvas, o carregamento e a instanciação do glTF e a alteração da posição do jogador ao pressionar W. Bevy também consulta um sidecar opcional `p5_ground.gltf.meta`; a ausência dele usa metadados padrão e é tolerada somente depois de o glTF principal responder 200 e a cena instanciar.
 ### Limites e divergências ainda abertas
 
 O P5 atual usa um plano infinito em z=0. Ainda não implementa octree, clip

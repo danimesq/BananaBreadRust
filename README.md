@@ -2,7 +2,7 @@
 
 Uma reimplementação independente em Rust, orientada por evidências, dos comportamentos de jogo associados ao BananaBread / Cube 2: Sauerbraten. A meta é compartilhar o core de gameplay entre builds nativos e WebAssembly, mantendo apresentação e plataforma fora da lógica.
 
-**Estado em 06/12/2026:** P1/P2 mantêm o contrato headless integer-only; P3 documentou o movimento de referência; P4 escolheu Bevy 0.20.1. O P5 reúne no PR #7 o cache adaptativo medido em benchmarks estáticos e com movers intra-frame, além do primeiro jogador físico core-owned controlado no Bevy. O slice inclui uma cena glTF de teste autoral e um smoke test de browser WebGL2 com Playwright. A física ainda usa chão plano analítico: não há carregador OGZ, colisão de mapa ou paridade integral com C++.
+**Estado em 06/12/2026:** P1/P2 mantêm o contrato headless integer-only; P3 documentou o movimento de referência; P4 escolheu Bevy 0.20.1. P5 está implementado no PR #7: benchmarks do cache adaptativo com bounds estáticos e movers intra-frame; jogador físico core-owned com passo fixo de 5 ms; adaptador Bevy; cena glTF autoral; smoke test Playwright em Chromium/WebGL2. A CI #137 passou em native, WASM/WebGL2, browser smoke e WASM/WebGPU. O PR está pronto para revisão. O slice ainda usa chão plano analítico, sem carregador OGZ, colisão de mapa ou paridade integral com C++.
 
 ## Por onde começar
 
@@ -32,6 +32,7 @@ O Sour é uma referência comparativa moderna, não uma especificação normativ
 - **crates/bananabread-core/benches/spatial_broadphase.rs**: benchmark de cache estático que compara o cache estilo Sour, os índices esparso/denso CSR/com geração e o `AdaptiveDynEntCache` real.
 - **crates/bananabread-core/benches/spatial_movers.rs**: benchmark de movers intra-frame com comparação exata dos candidatos ordenados antes da medição.
 - **crates/bananabread-render-spike**: adaptador Bevy 0.20.1, jogador físico core-owned, cena glTF de teste autoral, smoke test Chromium/WebGL2 e perfis WASM WebGL2/WebGPU.
+- **crates/bananabread-render-spike/web/smoke-test.mjs**: Playwright valida canvas WebGL2, instanciação do glTF e movimento do jogador via teclado.
 - **crates/bananabread-core/examples/headless_demo.rs**: demonstração sem janela ou renderer.
 - **crates/bananabread-core/tests/source_physics_oracle.rs**: testes de transcrição das constantes e fórmulas observadas nas fontes P3; não são a física de produção.
 - **.github/workflows/ci.yml**: formatação, testes, Clippy, os dois benchmarks, WASM do core, Bevy native/WASM, smoke test Chromium/WebGL2 e compilação WASM/WebGPU.

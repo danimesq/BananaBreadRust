@@ -1,6 +1,6 @@
 # Performance strategy and hot-path experiments
 
-**Status: 2026-12-01.** This document starts a performance-focused implementation track. It does not claim that BananaBreadRust is faster than BananaBread/Sour. The current production core is still only the P1/P2 movement placeholder; its tiny tick is not representative of the engine's real workload.
+**Status: 2026-12-06.** P5 measures the adaptive dynamic-entity cache in two synthetic workloads: static bounds and same-frame movers. Exact ordered candidates are compared with the source-style reference before timings are accepted. The measurements inform the adaptive crossover; they do not claim that BananaBreadRust is faster than BananaBread/Sour or that the whole game is faster.
 
 ## Source paths worth measuring first
 
@@ -308,7 +308,7 @@ fresh misses. The timed frame repeats the same movement/query sequence on
 both caches. The benchmark matrix also reports cache hits/misses and index
 builds. It remains non-gating in CI.
 
-Run: [GitHub Actions 47668070396](https://github.com/danimesq/BananaBreadRust/actions/runs/47668070396),
+Run: [GitHub Actions 47668070396, successful headless benchmark job](https://github.com/danimesq/BananaBreadRust/actions/runs/47668070396/job/146140526321),
 commit `e880be25c4fec62a7ae0536a275d9a86edf50bae`, Ubuntu 26.04 x86_64,
 4-vCPU AMD EPYC 9V74 hosted runner, rustc 1.100.1. One sample of median
 nanoseconds per complete frame:
@@ -331,4 +331,5 @@ synthetic closed path. They are not a map/gameplay trace distribution, a
 whole-physics-step result, or a Rust-versus-C++ comparison. The benchmark
 validates cost and source candidate semantics for this explicit same-frame
 workload; it does not yet wire the adaptive cache into the P5 player's flat
-floor physics or the static octree.
+floor physics or the static octree. That integration is deliberately left for
+a later collision stage, once map and dynamic-entity collision fixtures exist.
