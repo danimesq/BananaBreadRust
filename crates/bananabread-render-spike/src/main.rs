@@ -4,7 +4,7 @@
 //! Bevy samples logical input from each presentation frame and renders the last
 //! completed core snapshot. Native and WebAssembly use the same path.
 
-use bananabread_core::physics::{PhysicsInput, PhysicsWorld, PLAYER_ABOVE_EYE, PLAYER_EYE_HEIGHT};
+use bananabread_core::physics::{PLAYER_ABOVE_EYE, PLAYER_EYE_HEIGHT, PhysicsInput, PhysicsWorld};
 use bevy::prelude::*;
 
 const CUBE_UNITS_TO_METRES: f64 = 0.1;
@@ -110,8 +110,7 @@ fn sync_player_visual(
     let player = state.world.snapshot().player;
     let x = player.position.x * CUBE_UNITS_TO_METRES;
     let z = player.position.y * CUBE_UNITS_TO_METRES;
-    let body_center_z =
-        player.position.z + (player.above_eye - player.eye_height) * 0.5;
+    let body_center_z = player.position.z + (player.above_eye - player.eye_height) * 0.5;
     let visual_y = body_center_z * CUBE_UNITS_TO_METRES;
 
     for mut transform in &mut player_visuals {
