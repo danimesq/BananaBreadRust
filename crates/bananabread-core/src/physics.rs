@@ -395,7 +395,9 @@ mod tests {
         }
 
         let player = world.snapshot().player;
-        assert!((player.velocity.y - 130.0).abs() < 0.01);
+        let retained_fraction = (1.0_f64 - 1.0 / 6.0).powf(5.0 / 20.0);
+        let expected_speed = 130.0 * (1.0 - retained_fraction.powi(200));
+        assert!((player.velocity.y - expected_speed).abs() < 1e-9);
         assert!(player.velocity.x.abs() < 1e-9);
         assert_eq!(player.position.z, PLAYER_EYE_HEIGHT);
         assert_eq!(player.ground_state, PlayerGroundState::Grounded);
@@ -415,7 +417,10 @@ mod tests {
         }
 
         let speed = world.snapshot().player.velocity.horizontal_length();
-        assert!((speed - PLAYER_MAX_SPEED).abs() < 0.01);
+        let retained_fraction = (1.0_f64 - 1.0 / 6.0).powf(5.0 / 20.0);
+        let expected_speed = PLAYER_MAX_SPEED * (1.0 - retained_fraction.powi(200));
+        assert!((speed - expected_speed).abs() < 1e-9);
+        assert!(speed < PLAYER_MAX_SPEED);
     }
 
     #[test]
