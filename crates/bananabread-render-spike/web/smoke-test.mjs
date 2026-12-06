@@ -7,6 +7,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--enable-webgl", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--use-gl=angle", "--use-angle=swiftshader"],
 });
 const errors = [];
+const failedResponses = [];
 let assetResponse = null;
 
 try {
@@ -17,6 +18,9 @@ try {
   });
   page.on("response", (response) => {
     if (response.url().endsWith("/assets/models/p5_ground.gltf")) assetResponse = response.status();
+    if (response.status() >= 400) {
+      failedResponses.push({ status: response.status(), url: response.url() });
+    }
   });
 
   await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 120_000 });
@@ -60,12 +64,14 @@ try {
   await page.waitForFunction((previous) => Number(document.documentElement.getAttribute("data-p5-player-y")) > previous + 0.1, beforeY, { timeout: 5_000 });
   const afterY = await page.evaluate(() => Number(document.documentElement.getAttribute("data-p5-player-y")));
   assert.ok(afterY > beforeY + 0.1, "W input must move the core-owned player in the browser");
+  assert.deepEqual(failedResponses, [], `browser HTTP errors: ${JSON.stringify(failedResponses)}`);
   assert.deepEqual(errors, [], `browser reported errors: ${errors.join("; ")}`);
 
   console.log(JSON.stringify({
     status: "passed",
     renderer,
     importedSceneHttpStatus: assetResponse,
+    failedResponses,
     playerYBefore: beforeY,
     playerYAfter: afterY,
     inputMovedCoreEntity: true,
