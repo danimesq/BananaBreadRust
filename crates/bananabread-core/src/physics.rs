@@ -241,7 +241,8 @@ impl Player {
         if grounded_at_step_start && forward != 0 && strafe == 0 {
             desired = desired.scaled(LONGITUDINAL_SPEED_MULTIPLIER);
         } else if !grounded_at_step_start && forward != 0 && strafe == 0 {
-            desired = desired.scaled(LONGITUDINAL_SPEED_MULTIPLIER * FALLING_FORWARD_SPEED_MULTIPLIER);
+            desired =
+                desired.scaled(LONGITUDINAL_SPEED_MULTIPLIER * FALLING_LONGITUDINAL_SPEED_MULTIPLIER);
         }
 
         // Sour's exponential velocity interpolation. The current slice has no
