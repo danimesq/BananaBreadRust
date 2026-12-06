@@ -148,6 +148,39 @@ physics step, static octree, narrow phase, rendering, or native-versus-WASM
 performance. Do not convert the CSV's relative ratios into a whole-engine
 speedup claim.
 
+
+### First runtime-policy sample
+
+GitHub Actions run [47658885010](https://github.com/danimesq/BananaBreadRust/actions/runs/47658885010),
+commit `d743dbc4fcd357cfbd9c67ef20beb64329672537`, completed the full
+80-workload matrix on Ubuntu 26.04 x86_64, a 4-vCPU AMD EPYC 9V74 hosted
+runner, with rustc 1.100.1. The table below selects representative 8,192-entity
+workloads from that one run. Times are median nanoseconds per complete frame,
+shown here in microseconds; the ratio is source-cache time divided by adaptive
+runtime time.
+
+| World size | Cell queries | Source cache | Adaptive runtime | Ratio |
+|---:|---:|---:|---:|---:|
+| 1,024 | 32 | 1,025.781 µs | 671.982 µs | 1.527× |
+| 1,024 | 128 | 3,987.269 µs | 891.259 µs | 4.474× |
+| 4,096 | 8 | 43.384 µs | 59.499 µs | 0.729× |
+| 4,096 | 32 | 627.857 µs | 460.181 µs | 1.364× |
+| 65,536 | 32 | 474.474 µs | 426.460 µs | 1.113× |
+| 65,536 | 512 | 667.217 µs | 425.380 µs | 1.569× |
+
+The low-query case is a useful loss to keep visible: with eight cell queries
+the adaptive path does not build the index and its runtime bookkeeping costs
+more than the simpler benchmark reference. Once the number of misses crosses
+the configured threshold, the 8,192-entity cases above amortize the build,
+with gains varying by world size and collision pattern. This supports retaining
+the lazy path and treating the miss threshold as tunable, not using an index
+unconditionally.
+
+These are single-run hosted-runner measurements of static entity bounds and
+synthetic query sequences. They are not stable cross-machine ratios and do not
+include moving entities during timed frames, the static octree, narrow phase,
+full player physics, renderer cost, or a Rust-versus-C++ comparison.
+
 ## Important integration boundary
 
 The first index prototype is **not wired into gameplay**. The source cache has an incremental mid-frame contract: updatedynentcache() inserts an entity into cells after it moves, while stale entries may remain as conservative extra candidates until the next frame. A read-only CSR index does not implement that behavior.
