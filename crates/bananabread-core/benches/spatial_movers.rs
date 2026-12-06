@@ -6,9 +6,7 @@
 //! again. Candidate slices are compared exactly before timing.
 
 use bananabread_core::spatial::{Aabb2i32, EntityId};
-use bananabread_core::spatial_runtime::{
-    AdaptiveDynEntCache, BroadPhaseConfig, DynamicEntity,
-};
+use bananabread_core::spatial_runtime::{AdaptiveDynEntCache, BroadPhaseConfig, DynamicEntity};
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
@@ -61,10 +59,7 @@ impl SourceMovingCache {
 
         let slot_index = source_hash(cell_x, cell_y);
         let slot = &mut self.slots[slot_index];
-        if slot.generation != self.generation
-            || slot.cell_x != cell_x
-            || slot.cell_y != cell_y
-        {
+        if slot.generation != self.generation || slot.cell_x != cell_x || slot.cell_y != cell_y {
             slot.cell_x = cell_x;
             slot.cell_y = cell_y;
             slot.generation = self.generation;
@@ -95,11 +90,11 @@ impl SourceMovingCache {
             return;
         }
 
-        if let Some((min_x, min_y, max_x, max_y)) = entity.bounds.source_update_cell_range(
-            CELL_SIZE,
-            GRID_WIDTH,
-            GRID_HEIGHT,
-        ) {
+        if let Some((min_x, min_y, max_x, max_y)) =
+            entity
+                .bounds
+                .source_update_cell_range(CELL_SIZE, GRID_WIDTH, GRID_HEIGHT)
+        {
             // The pinned source iterates X outside Y and appends without sorting.
             for cell_x in min_x..=max_x {
                 for cell_y in min_y..=max_y {
@@ -143,13 +138,8 @@ fn next_random(seed: &mut u64) -> u32 {
 fn bounds_at_cell(cell_x: i32, cell_y: i32) -> Aabb2i32 {
     let center_x = cell_x * CELL_SIZE + CELL_SIZE / 2;
     let center_y = cell_y * CELL_SIZE + CELL_SIZE / 2;
-    Aabb2i32::new(
-        center_x - 48,
-        center_y - 48,
-        center_x + 48,
-        center_y + 48,
-    )
-    .expect("mover bounds must be non-empty")
+    Aabb2i32::new(center_x - 48, center_y - 48, center_x + 48, center_y + 48)
+        .expect("mover bounds must be non-empty")
 }
 
 fn make_entities(count: usize) -> Vec<DynamicEntity> {
@@ -197,14 +187,8 @@ fn make_move_trace() -> Vec<MoveStep> {
             let lane = mover as i32;
             let base_x = 10 + (lane % 4) * 24;
             let base_y = 10 + (lane / 4) * 24;
-            let from = (
-                base_x + offsets[step].0,
-                base_y + offsets[step].1,
-            );
-            let to = (
-                base_x + offsets[step + 1].0,
-                base_y + offsets[step + 1].1,
-            );
+            let from = (base_x + offsets[step].0, base_y + offsets[step].1);
+            let to = (base_x + offsets[step + 1].0, base_y + offsets[step + 1].1);
 
             moves.push(MoveStep {
                 id: EntityId(mover as u32),
@@ -219,9 +203,9 @@ fn make_move_trace() -> Vec<MoveStep> {
 }
 
 fn candidate_checksum(candidates: &[EntityId]) -> u64 {
-    candidates.iter().fold(0_u64, |sum, id| {
-        sum.wrapping_add(u64::from(id.0) + 1)
-    })
+    candidates
+        .iter()
+        .fold(0_u64, |sum, id| sum.wrapping_add(u64::from(id.0) + 1))
 }
 
 fn run_source_frame(cache: &mut SourceMovingCache, moves: &[MoveStep]) -> u64 {
@@ -231,9 +215,8 @@ fn run_source_frame(cache: &mut SourceMovingCache, moves: &[MoveStep]) -> u64 {
     for step in moves {
         // Materialize the destination before the mover arrives, then the old
         // cell. Both should retain conservative candidates after the update.
-        checksum = checksum.wrapping_add(candidate_checksum(
-            cache.query_cell(step.to.0, step.to.1),
-        ));
+        checksum =
+            checksum.wrapping_add(candidate_checksum(cache.query_cell(step.to.0, step.to.1)));
         checksum = checksum.wrapping_add(candidate_checksum(
             cache.query_cell(step.from.0, step.from.1),
         ));
@@ -241,14 +224,12 @@ fn run_source_frame(cache: &mut SourceMovingCache, moves: &[MoveStep]) -> u64 {
         cache.set_entity_state(step.id, step.to_bounds, true);
 
         // A cache hit is intentionally stale until updatedynentcache() appends.
-        checksum = checksum.wrapping_add(candidate_checksum(
-            cache.query_cell(step.to.0, step.to.1),
-        ));
+        checksum =
+            checksum.wrapping_add(candidate_checksum(cache.query_cell(step.to.0, step.to.1)));
         cache.finish_entity_move(step.id);
 
-        checksum = checksum.wrapping_add(candidate_checksum(
-            cache.query_cell(step.to.0, step.to.1),
-        ));
+        checksum =
+            checksum.wrapping_add(candidate_checksum(cache.query_cell(step.to.0, step.to.1)));
         checksum = checksum.wrapping_add(candidate_checksum(
             cache.query_cell(step.from.0, step.from.1),
         ));
@@ -281,9 +262,7 @@ fn run_adaptive_frame(cache: &mut AdaptiveDynEntCache, moves: &[MoveStep]) -> u6
                 .query_cell(step.to.0, step.to.1)
                 .expect("destination cell is in range"),
         ));
-        cache
-            .finish_entity_move(step.id)
-            .expect("mover ID exists");
+        cache.finish_entity_move(step.id).expect("mover ID exists");
 
         checksum = checksum.wrapping_add(candidate_checksum(
             cache
@@ -313,13 +292,21 @@ fn compare_candidate_trace(
         let actual = adaptive
             .query_cell(step.to.0, step.to.1)
             .expect("destination cell is in range");
-        assert_eq!(expected, actual, "prefill destination candidates for {:?}", step.id);
+        assert_eq!(
+            expected, actual,
+            "prefill destination candidates for {:?}",
+            step.id
+        );
 
         let expected = source.query_cell(step.from.0, step.from.1).to_vec();
         let actual = adaptive
             .query_cell(step.from.0, step.from.1)
             .expect("origin cell is in range");
-        assert_eq!(expected, actual, "prefill origin candidates for {:?}", step.id);
+        assert_eq!(
+            expected, actual,
+            "prefill origin candidates for {:?}",
+            step.id
+        );
 
         source.set_entity_state(step.id, step.to_bounds, true);
         adaptive
@@ -330,7 +317,11 @@ fn compare_candidate_trace(
         let actual = adaptive
             .query_cell(step.to.0, step.to.1)
             .expect("stale destination cache hit is valid");
-        assert_eq!(expected, actual, "stale destination cache hit for {:?}", step.id);
+        assert_eq!(
+            expected, actual,
+            "stale destination cache hit for {:?}",
+            step.id
+        );
 
         source.finish_entity_move(step.id);
         adaptive
@@ -341,13 +332,21 @@ fn compare_candidate_trace(
         let actual = adaptive
             .query_cell(step.to.0, step.to.1)
             .expect("updated destination cache hit is valid");
-        assert_eq!(expected, actual, "post-move destination append for {:?}", step.id);
+        assert_eq!(
+            expected, actual,
+            "post-move destination append for {:?}",
+            step.id
+        );
 
         let expected = source.query_cell(step.from.0, step.from.1).to_vec();
         let actual = adaptive
             .query_cell(step.from.0, step.from.1)
             .expect("old cell cache hit is valid");
-        assert_eq!(expected, actual, "stale old-cell retention for {:?}", step.id);
+        assert_eq!(
+            expected, actual,
+            "stale old-cell retention for {:?}",
+            step.id
+        );
     }
 }
 
