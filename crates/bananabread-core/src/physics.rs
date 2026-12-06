@@ -20,7 +20,7 @@ pub const PLAYER_ABOVE_EYE: f64 = 1.0;
 pub const PLAYER_RADIUS: f64 = 4.1;
 pub const JUMP_VELOCITY: f64 = 125.0;
 pub const GRAVITY: f64 = 200.0;
-const FORWARD_SPEED_MULTIPLIER: f64 = 1.3;
+const LONGITUDINAL_SPEED_MULTIPLIER: f64 = 1.3;
 const FALLING_FORWARD_SPEED_MULTIPLIER: f64 = 1.3;
 
 /// A small engine-independent 3D vector using the source engine's world units.
@@ -237,10 +237,10 @@ impl Player {
         }
 
         desired = desired.scaled(PLAYER_MAX_SPEED);
-        if grounded_at_step_start && forward > 0 && strafe == 0 {
-            desired = desired.scaled(FORWARD_SPEED_MULTIPLIER);
-        } else if !grounded_at_step_start && forward > 0 && strafe == 0 {
-            desired = desired.scaled(FORWARD_SPEED_MULTIPLIER * FALLING_FORWARD_SPEED_MULTIPLIER);
+        if grounded_at_step_start && forward != 0 && strafe == 0 {
+            desired = desired.scaled(LONGITUDINAL_SPEED_MULTIPLIER);
+        } else if !grounded_at_step_start && forward != 0 && strafe == 0 {
+            desired = desired.scaled(LONGITUDINAL_SPEED_MULTIPLIER * FALLING_FORWARD_SPEED_MULTIPLIER);
         }
 
         // Sour's exponential velocity interpolation. The current slice has no
