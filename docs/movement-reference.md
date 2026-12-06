@@ -85,10 +85,10 @@ modifyvelocity constrói um vetor desejado a partir de yaw/pitch e dos eixos mov
 
 Para jogadores fora da água e fora do modo livre, a velocidade desejada recebe multiplicadores:
 
-- 1,3 quando há movimento somente para frente (move ativo e strafe inativo);
+- 1,3 quando há movimento longitudinal (para frente ou para trás, `move != 0`) sem strafe (`strafe == 0`);
 - outro 1,3 quando physstate < PHYS_SLOPE.
 
-Assim, o alvo pode ser 1,69 × maxspeed em estado PHYS_FALL com input apenas para frente, mas somente 1,3 × maxspeed em chão plano para esse mesmo input. Movimento diagonal não recebe o primeiro multiplicador de avanço puro.
+Assim, o alvo pode ser 1,69 × maxspeed em estado PHYS_FALL com movimento longitudinal sem strafe, mas somente 1,3 × maxspeed em chão plano. O bônus também se aplica ao movimento para trás; movimento diagonal não recebe o primeiro multiplicador.
 
 A velocidade atual não salta instantaneamente para esse alvo. O código usa interpolação exponencial:
 
@@ -154,7 +154,7 @@ O caminho de cada passo de 5 ms segue a ordem estrutural observada em
 `moveplayer`: atualiza gravidade, modifica velocidade por input, calcula
 deslocamento somando `vel + falling` e subdivide o movimento em dez tentativas.
 O protótipo inclui a interpolação exponencial de velocidade, o multiplicador
-de avanço puro, a gravidade e o impulso de salto. A única colisão é um plano
+de movimento longitudinal sem strafe, a gravidade e o impulso de salto. A única colisão é um plano
 horizontal infinito que impede os pés de atravessarem z=0.
 
 O host passa elapsed time em microssegundos ao acumulador do core. Ele roda
