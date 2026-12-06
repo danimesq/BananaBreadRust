@@ -196,7 +196,7 @@ impl Player {
         const TURN_RATE_DEGREES_PER_SECOND: f64 = 90.0;
 
         // Input rotation is part of the logical physics step, not render time.
-        let turn = i8::from(input.turn_right) - i8::from(input.turn_left);
+        let turn = axis(input.turn_right, input.turn_left);
         self.yaw_degrees = (self.yaw_degrees
             + f64::from(turn) * TURN_RATE_DEGREES_PER_SECOND * STEP_SECONDS)
             .rem_euclid(360.0);
