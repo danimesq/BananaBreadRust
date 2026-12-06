@@ -1,10 +1,13 @@
 //! Headless, deterministic gameplay primitives for BananaBreadRust.
 //!
 //! This crate intentionally contains no windowing, rendering, audio, networking,
-//! wall-clock access, platform APIs, or floating-point simulation.
+//! wall-clock access, or platform APIs. The original P1/P2 `World` remains an
+//! integer-only test contract; the source-shaped P5 physics module uses floating
+//! point to transcribe the pinned C++ movement formulas.
 
 #![forbid(unsafe_code)]
 
+pub mod physics;
 pub mod spatial;
 pub mod spatial_dense;
 pub mod spatial_runtime;
