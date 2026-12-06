@@ -65,7 +65,7 @@ Bevy to select WebGPU instead of WebGL2.
 ## Current physics boundary
 
 The core reproduces the pinned source's default player dimensions, 5 ms
-nominal step, velocity interpolation, forward-speed multipliers, gravity,
+nominal step, velocity interpolation, longitudinal movement speed multipliers, gravity,
 jump impulse and ten spatial movement subdivisions on an infinite flat floor.
 This is a genuine moving, turning and jumping core-owned entity, but it is not
 yet full BananaBread/Sour physics.
