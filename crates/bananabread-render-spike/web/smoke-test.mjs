@@ -24,9 +24,17 @@ try {
     const canvas = document.querySelector("#bevy-canvas");
     return canvas && canvas.width > 0 && canvas.height > 0 &&
       document.documentElement.hasAttribute("data-p5-tick");
-  }, { timeout: 120_000 });
-  await page.waitForFunction(() => Number(document.documentElement.getAttribute("data-p5-tick")) >= 20, { timeout: 30_000 });
-  await page.waitForFunction(() => document.documentElement.getAttribute("data-p5-ground-loaded") === "true", { timeout: 30_000 });
+  }, undefined, { timeout: 120_000 });
+  await page.waitForFunction(
+    () => Number(document.documentElement.getAttribute("data-p5-tick")) >= 20,
+    undefined,
+    { timeout: 30_000 },
+  );
+  await page.waitForFunction(
+    () => document.documentElement.getAttribute("data-p5-ground-loaded") === "true",
+    undefined,
+    { timeout: 30_000 },
+  );
 
   const renderer = await page.evaluate(() => {
     const canvas = document.querySelector("#bevy-canvas");
