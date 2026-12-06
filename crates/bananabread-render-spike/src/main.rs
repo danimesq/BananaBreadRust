@@ -32,7 +32,10 @@ struct GameplayPlayerVisual;
 struct GameplayCamera;
 
 #[derive(Resource)]
-struct ImportedGroundScene(Handle<WorldAsset>);
+struct ImportedGroundScene {
+    asset: Handle<WorldAsset>,
+    root_entity: Entity,
+}
 
 fn main() {
     App::new()
@@ -77,8 +80,16 @@ fn setup_scene(
     // Self-authored glTF test scene: a real imported asset, not a BananaBread map.
     let ground_scene: Handle<WorldAsset> =
         asset_server.load(GltfAssetLabel::Scene(0).from_asset("models/p5_ground.gltf"));
-    commands.insert_resource(ImportedGroundScene(ground_scene.clone()));
-    commands.spawn(WorldAssetRoot(ground_scene));
+    let ground_root = commands
+        .spawn((
+            WorldAssetRoot(ground_scene.clone()),
+            Transform::from_scale(Vec3::splat(CUBE_UNITS_TO_METRES as f32)),
+        ))
+        .id();
+    commands.insert_resource(ImportedGroundScene {
+        asset: ground_scene,
+        root_entity: ground_root,
+    });
 
     // The player is rendered from the source physent dimensions. The visual is
     // deliberately only a presentation of the core's eye-origin state.
@@ -170,11 +181,17 @@ fn sync_player_visual(
 fn check_imported_ground_scene(
     asset_server: Res<AssetServer>,
     imported_scene: Res<ImportedGroundScene>,
+    children: Query<&Children>,
     mut reported_ready: Local<bool>,
 ) {
-    if !*reported_ready && asset_server.is_loaded_with_dependencies(imported_scene.0.id()) {
+    let asset_loaded = asset_server.is_loaded_with_dependencies(imported_scene.asset.id());
+    let world_instantiated = children
+        .get(imported_scene.root_entity)
+        .is_ok_and(|world_children| !world_children.is_empty());
+
+    if !*reported_ready && asset_loaded && world_instantiated {
         *reported_ready = true;
-        info!("Imported P5 glTF ground scene is ready.");
+        info!("Imported P5 glTF ground scene is loaded and instantiated.");
         publish_browser_ground_ready();
     }
 }
