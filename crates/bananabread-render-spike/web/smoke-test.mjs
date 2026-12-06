@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 const baseUrl = process.env.P5_SMOKE_URL ?? "http://127.0.0.1:8080/";
 const browser = await chromium.launch({
   headless: true,
-  args: ["--no-sandbox", "--enable-webgl", "--ignore-gpu-blocklist", "--use-gl=angle", "--use-angle=swiftshader"],
+  args: ["--no-sandbox", "--enable-webgl", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--use-gl=angle", "--use-angle=swiftshader"],
 });
 const errors = [];
 let assetResponse = null;
