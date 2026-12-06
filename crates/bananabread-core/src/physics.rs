@@ -483,6 +483,19 @@ mod tests {
         }
 
         assert!((world.snapshot().player.yaw_degrees - 90.0).abs() < 1e-9);
+
+        for _ in 0..200 {
+            world
+                .step_fixed(PhysicsInput {
+                    forward: true,
+                    ..PhysicsInput::default()
+                })
+                .expect("forward tick fits");
+        }
+
+        let turned_player = world.snapshot().player;
+        assert!(turned_player.position.x > 0.0);
+        assert!(turned_player.position.y.abs() < 1e-8);
     }
 
     #[test]
