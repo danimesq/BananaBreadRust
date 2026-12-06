@@ -289,3 +289,45 @@ The source references are pinned in `docs/movement-reference.md` and in the
 test module comments. The test is intended to make broad-phase substitutions
 provably non-regressive within the modeled movement path before any production
 gameplay integration.
+
+
+## Same-frame mover benchmark (P5 completion)
+
+The second benchmark, `benches/spatial_movers.rs`, exercises the two-phase
+movement contract rather than only static entity bounds. Each frame moves
+eight dynamic entities through a deterministic closed cell path. For every
+movement, the benchmark materializes destination and origin cells, changes
+the live entity bounds, checks the still-frozen destination entry, calls
+`finish_entity_move()`, then queries the destination and old cell again.
+
+Before any timing, `compare_candidate_trace()` compares each ordered candidate
+slice with the independent source-style 1024-slot cache model at every query
+boundary. This covers the old-cell stale candidate retention, delayed append
+into already-materialized destination cells, and same-frame visibility at
+fresh misses. The timed frame repeats the same movement/query sequence on
+both caches. The benchmark matrix also reports cache hits/misses and index
+builds. It remains non-gating in CI.
+
+Run: [GitHub Actions 47667492255](https://github.com/danimesq/BananaBreadRust/actions/runs/47667492255),
+commit `76ed85ea17a8415e38e7a41b9658c9a220aa3813`, Ubuntu 26.04 x86_64,
+4-vCPU AMD EPYC 9V74 hosted runner, rustc 1.100.1. One sample of median
+nanoseconds per complete frame:
+
+| Live entities | Movers | Movement operations | Queries | Source cache | Adaptive runtime | Ratio |
+|---:|---:|---:|---:|---:|---:|---:|
+| 512 | 8 | 64 | 384 | 30.8 µs | 38.4 µs | 0.802× |
+| 2,048 | 8 | 64 | 384 | 118.2 µs | 86.8 µs | 1.362× |
+| 8,192 | 8 | 64 | 384 | 452.4 µs | 352.7 µs | 1.283× |
+
+In this trace, the adaptive cache builds one snapshot and records 220 hits and
+100 misses. It loses at 512 entities, where the lazy source scan is cheaper,
+and wins at 2,048 and 8,192 entities. This supports retaining the lazy path
+below the crossover and measuring the real workload rather than forcing an
+index on every map/frame.
+
+These numbers are a single hosted-runner sample with eight movers and a
+synthetic closed path. They are not a map/gameplay trace distribution, a
+whole-physics-step result, or a Rust-versus-C++ comparison. The benchmark
+validates cost and source candidate semantics for this explicit same-frame
+workload; it does not yet wire the adaptive cache into the P5 player's flat
+floor physics or the static octree.
