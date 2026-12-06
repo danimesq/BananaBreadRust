@@ -1,16 +1,18 @@
-//! Minimal Bevy 0.20 presentation adapter for the deterministic gameplay core.
+//! Bevy 0.20 presentation adapter for the headless BananaBreadRust core.
 //!
-//! Gameplay state remains owned by bananabread-core. Bevy only collects input,
-//! schedules the existing fixed tick, and presents a snapshot as a 3D transform.
+//! The core owns the player, movement, physics clock and immutable snapshots.
+//! Bevy samples logical input from each presentation frame and renders the last
+//! completed core snapshot. Native and WebAssembly use the same path.
 
-use bananabread_core::{PlayerInput, TICKS_PER_SECOND, World as CoreWorld};
+use bananabread_core::physics::{PhysicsInput, PhysicsWorld, PLAYER_ABOVE_EYE, PLAYER_EYE_HEIGHT};
 use bevy::prelude::*;
 
-const MICROMETERS_PER_WORLD_UNIT: f64 = 1_000_000.0;
+const CUBE_UNITS_TO_METRES: f64 = 0.1;
+const TURN_RATE_DESCRIPTION: &str = "Q/E turn the core-owned player; Space jumps.";
 
 #[derive(Resource, Default)]
 struct GameplayState {
-    world: CoreWorld,
+    world: PhysicsWorld,
 }
 
 #[derive(Component)]
@@ -20,7 +22,7 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: "BananaBreadRust | Bevy renderer spike".to_owned(),
+                title: "BananaBreadRust | Bevy P5 vertical slice".to_owned(),
                 canvas: Some("#bevy-canvas".to_owned()),
                 fit_canvas_to_parent: true,
                 ..default()
@@ -28,15 +30,13 @@ fn main() {
             ..default()
         }))
         .insert_resource(ClearColor(Color::srgb(0.025, 0.035, 0.055)))
-        .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND as f64))
         .init_resource::<GameplayState>()
         .add_systems(Startup, setup_scene)
-        .add_systems(FixedUpdate, advance_gameplay)
-        .add_systems(Update, sync_player_visual)
+        .add_systems(Update, (advance_gameplay, sync_player_visual).chain())
         .run();
 }
 
-/// Creates a generated test scene with no borrowed game assets.
+/// Creates a generated flat-floor scene without borrowed game assets.
 fn setup_scene(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -47,10 +47,16 @@ fn setup_scene(
         MeshMaterial3d(materials.add(Color::srgb(0.12, 0.16, 0.20))),
     ));
 
+    // The player is rendered from the source physent dimensions. The visual is
+    // deliberately only a presentation of the core's eye-origin state.
     commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(0.7, 1.8, 0.7))),
+        Mesh3d(meshes.add(Cuboid::new(
+            (2.0 * 4.1 * CUBE_UNITS_TO_METRES) as f32,
+            ((PLAYER_EYE_HEIGHT + PLAYER_ABOVE_EYE) * CUBE_UNITS_TO_METRES) as f32,
+            (2.0 * 4.1 * CUBE_UNITS_TO_METRES) as f32,
+        ))),
         MeshMaterial3d(materials.add(Color::srgb(0.25, 0.62, 0.92))),
-        Transform::from_xyz(0.0, 0.9, 0.0),
+        Transform::from_xyz(0.0, 0.75, 0.0),
         GameplayPlayerVisual,
     ));
 
@@ -65,38 +71,51 @@ fn setup_scene(
 
     commands.spawn((
         Camera3d::default(),
-        Transform::from_xyz(-8.0, 7.0, 12.0).looking_at(Vec3::new(0.0, 1.0, 0.0), Vec3::Y),
+        Transform::from_xyz(-8.0, 7.0, 12.0).looking_at(Vec3::new(0.0, 0.75, 0.0), Vec3::Y),
     ));
 
-    info!("Renderer spike ready. Use WASD or arrow keys to move the core-owned player.");
+    info!(
+        "P5 player physics ready. WASD/arrows move; {TURN_RATE_DESCRIPTION}          Core tick: 5 ms; renderer cadence is independent."
+    );
 }
 
-/// Samples keyboard state once per core tick and advances the headless world.
-fn advance_gameplay(mut state: ResMut<GameplayState>, keyboard: Res<ButtonInput<KeyCode>>) {
-    let input = PlayerInput {
+/// Samples logical controls and lets the core's elapsed-time accumulator run
+/// zero or more complete 5 ms physics steps for this presentation frame.
+fn advance_gameplay(
+    mut state: ResMut<GameplayState>,
+    keyboard: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
+) {
+    let input = PhysicsInput {
         forward: keyboard.pressed(KeyCode::KeyW) || keyboard.pressed(KeyCode::ArrowUp),
         backward: keyboard.pressed(KeyCode::KeyS) || keyboard.pressed(KeyCode::ArrowDown),
         left: keyboard.pressed(KeyCode::KeyA) || keyboard.pressed(KeyCode::ArrowLeft),
         right: keyboard.pressed(KeyCode::KeyD) || keyboard.pressed(KeyCode::ArrowRight),
+        jump: keyboard.pressed(KeyCode::Space),
+        turn_left: keyboard.pressed(KeyCode::KeyQ),
+        turn_right: keyboard.pressed(KeyCode::KeyE),
     };
 
-    if let Err(error) = state.world.step(input) {
-        error!("The gameplay core rejected a fixed tick: {error}");
+    let elapsed_us = (time.delta_secs_f64().max(0.0) * 1_000_000.0).round() as u64;
+    if let Err(error) = state.world.advance_elapsed_us(elapsed_us, input) {
+        error!("The gameplay core rejected a frame advance: {error}");
     }
 }
 
-/// Copies the core snapshot into the visual transform; the renderer is not authoritative.
+/// Applies the latest immutable core snapshot to the visual transform.
 fn sync_player_visual(
     state: Res<GameplayState>,
     mut player_visuals: Query<&mut Transform, With<GameplayPlayerVisual>>,
 ) {
-    let position = state.world.snapshot().player_position;
-    let x = position.x_um as f64 / MICROMETERS_PER_WORLD_UNIT;
-    let z = position.y_um as f64 / MICROMETERS_PER_WORLD_UNIT;
+    let player = state.world.snapshot().player;
+    let x = player.position.x * CUBE_UNITS_TO_METRES;
+    let z = player.position.y * CUBE_UNITS_TO_METRES;
+    let body_center_z =
+        player.position.z + (player.above_eye - player.eye_height) * 0.5;
+    let visual_y = body_center_z * CUBE_UNITS_TO_METRES;
 
     for mut transform in &mut player_visuals {
-        transform.translation.x = x as f32;
-        // The core's horizontal Y axis maps to Bevy's ground-plane Z axis.
-        transform.translation.z = z as f32;
+        transform.translation = Vec3::new(x as f32, visual_y as f32, z as f32);
+        transform.rotation = Quat::from_rotation_y(player.yaw_degrees.to_radians() as f32);
     }
 }
