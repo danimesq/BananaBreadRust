@@ -79,6 +79,22 @@ O rate de rotação por teclado de 90 graus/s é uma conveniência do protótipo
 P5, não uma constante atribuída à física de Sour. A conversão de Cube units
 para metros da malha Bevy também é apenas escala de apresentação.
 
+
+### Validação do adapter e da cena
+
+O adapter Bevy 0.20.1 cria o jogador visual a partir do snapshot do core e
+carrega o chão como um glTF de teste autoral (WorldAsset/WorldAssetRoot). Esse
+asset verifica o pipeline de importação e instanciação, mas não é um mapa
+BananaBread/Sour e não fornece colisão; o único chão físico neste slice ainda
+é o plano analítico em z=0 do PhysicsWorld.
+
+O smoke test automatizado usa Playwright + Chromium com WebGL2/SwiftShader. Ele
+verifica que o canvas Bevy tem drawing buffer, que o asset glTF foi buscado e
+instanciado, e que pressionar W no canvas altera a posição reportada pelo
+snapshot do core. A telemetria DOM existe somente no adapter WASM quando a
+feature opcional browser-smoke está habilitada; bananabread-core não usa DOM
+nem web-sys. O perfil WASM/WebGPU é compilado separadamente na CI; o teste
+interativo atual cobre WebGL2, não execução WebGPU.
 ### Limites e divergências ainda abertas
 
 O P5 atual usa um plano infinito em z=0. Ainda não implementa octree, clip
