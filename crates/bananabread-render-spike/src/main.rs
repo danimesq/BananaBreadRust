@@ -8,7 +8,9 @@ use bananabread_core::physics::{
     PhysicsInput, PhysicsSnapshot, PhysicsWorld, PLAYER_ABOVE_EYE, PLAYER_EYE_HEIGHT,
 };
 use bevy::asset::AssetPlugin;
+use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
+use bevy::world_serialization::WorldAsset;
 
 const CUBE_UNITS_TO_METRES: f64 = 0.1;
 
@@ -30,7 +32,7 @@ struct GameplayPlayerVisual;
 struct GameplayCamera;
 
 #[derive(Resource)]
-struct ImportedGroundScene(Handle<Scene>);
+struct ImportedGroundScene(Handle<WorldAsset>);
 
 fn main() {
     App::new()
@@ -68,9 +70,10 @@ fn setup_scene(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     // Self-authored glTF test scene: a real imported asset, not a BananaBread map.
-    let ground_scene: Handle<Scene> = asset_server.load("models/p5_ground.gltf#Scene0");
+    let ground_scene: Handle<WorldAsset> =
+        asset_server.load(GltfAssetLabel::Scene(0).from_asset("models/p5_ground.gltf"));
     commands.insert_resource(ImportedGroundScene(ground_scene.clone()));
-    commands.spawn(SceneRoot(ground_scene));
+    commands.spawn(WorldAssetRoot(ground_scene));
 
     // The player is rendered from the source physent dimensions. The visual is
     // deliberately only a presentation of the core's eye-origin state.
