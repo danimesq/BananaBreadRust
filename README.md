@@ -2,7 +2,7 @@
 
 Uma reimplementação independente em Rust, orientada por evidências, dos comportamentos de jogo associados ao BananaBread / Cube 2: Sauerbraten. A meta é compartilhar o core de gameplay entre builds nativos e WebAssembly, mantendo apresentação e plataforma fora da lógica.
 
-**Estado em 01/12/2026:** P1/P2 têm um core headless mínimo; P3 documentou o caminho inicial de movimento; P4 foi mergeado com Bevy 0.20.1 e CI native/WASM. A rodada de desempenho iniciou um protótipo isolado de broad phase espacial e um benchmark sintético. Ainda não há física de produção, carregador de mapas, port jogável ou alegação de speedup/paridade.
+**Estado em 06/12/2026:** P1/P2 mantêm o contrato headless integer-only; P3 documentou o movimento de referência; P4 foi mergeado com Bevy 0.20.1. P5-performance (índices espaciais, cache adaptativo e testes diferenciais) foi mergeado no PR #6. O PR #7, ainda draft, reúne a extensão do benchmark de runtime e o primeiro jogador físico core-owned no Bevy, com passo de 5 ms para native/WASM. A física ainda se limita a um chão plano: não há colisão de mapa, paridade integral nem alegação de speedup do jogo completo.
 
 ## Por onde começar
 
@@ -25,7 +25,7 @@ O Sour é uma referência comparativa moderna, não uma especificação normativ
 
 ## Workspace
 
-- **crates/bananabread-core**: estado mínimo do jogador, input lógico, tick provisório de 60 Hz e movimento determinístico.
+- **crates/bananabread-core**: contrato P1/P2 integer-only de 60 Hz e módulo P5 de física de jogador com passo de 5 ms, velocidade, queda, yaw, salto e chão plano.
 - **crates/bananabread-core/src/spatial.rs**: protótipo experimental de índice esparso 2D com buckets contíguos, ainda fora do gameplay.
 - **crates/bananabread-core/src/spatial_dense.rs**: protótipo experimental de grid denso CSR para mapas de tamanho conhecido, fora do gameplay.
 - **crates/bananabread-core/src/spatial_stamped.rs**: protótipo experimental de buckets com endereço direto e geração, sem varrer células vazias a cada frame.
