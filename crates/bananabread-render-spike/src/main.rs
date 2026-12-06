@@ -5,7 +5,7 @@
 //! completed core snapshot. Native and WebAssembly use the same path.
 
 use bananabread_core::physics::{
-    PhysicsInput, PhysicsSnapshot, PhysicsWorld, PLAYER_ABOVE_EYE, PLAYER_EYE_HEIGHT,
+    PLAYER_ABOVE_EYE, PLAYER_EYE_HEIGHT, PhysicsInput, PhysicsSnapshot, PhysicsWorld,
 };
 use bevy::asset::AssetPlugin;
 use bevy::gltf::GltfAssetLabel;
@@ -43,21 +43,25 @@ fn main() {
                     ..default()
                 })
                 .set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "BananaBreadRust | Bevy P5 vertical slice".to_owned(),
-                canvas: Some("#bevy-canvas".to_owned()),
-                fit_canvas_to_parent: true,
-                ..default()
-            }),
-            ..default()
-        })
-        )
+                    primary_window: Some(Window {
+                        title: "BananaBreadRust | Bevy P5 vertical slice".to_owned(),
+                        canvas: Some("#bevy-canvas".to_owned()),
+                        fit_canvas_to_parent: true,
+                        ..default()
+                    }),
+                    ..default()
+                }),
         .insert_resource(ClearColor(Color::srgb(0.025, 0.035, 0.055)))
         .init_resource::<GameplayState>()
         .add_systems(Startup, setup_scene)
         .add_systems(
             Update,
-            (advance_gameplay, sync_player_visual, check_imported_ground_scene).chain(),
+            (
+                advance_gameplay,
+                sync_player_visual,
+                check_imported_ground_scene,
+            )
+                .chain(),
         )
         .run();
 }
@@ -176,7 +180,10 @@ fn check_imported_ground_scene(
 
 #[cfg(all(target_arch = "wasm32", feature = "browser-smoke"))]
 fn publish_browser_ground_ready() {
-    if let Some(root) = web_sys::window().and_then(|window| window.document()).and_then(|doc| doc.document_element()) {
+    if let Some(root) = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|doc| doc.document_element())
+    {
         let _ = root.set_attribute("data-p5-ground-loaded", "true");
     }
 }
@@ -196,8 +203,14 @@ fn publish_browser_snapshot(snapshot: PhysicsSnapshot) {
     };
 
     let _ = root.set_attribute("data-p5-tick", &snapshot.tick.to_string());
-    let _ = root.set_attribute("data-p5-player-x", &format!("{:.6}", snapshot.player.position.x));
-    let _ = root.set_attribute("data-p5-player-y", &format!("{:.6}", snapshot.player.position.y));
+    let _ = root.set_attribute(
+        "data-p5-player-x",
+        &format!("{:.6}", snapshot.player.position.x),
+    );
+    let _ = root.set_attribute(
+        "data-p5-player-y",
+        &format!("{:.6}", snapshot.player.position.y),
+    );
 }
 
 #[cfg(not(all(target_arch = "wasm32", feature = "browser-smoke")))]
