@@ -47,6 +47,51 @@ Este primeiro slice **não** implementa:
 
 A ausência desses elementos é intencional. O comportamento atual é uma prova verificável do ciclo input → tick → estado, não uma simulação completa de personagem FPS.
 
+
+## Extensão P5: jogador físico em passo fixo
+
+P5 acrescenta um segundo contrato, sem alterar o contrato integer-only acima:
+`bananabread_core::physics::PhysicsWorld`. Esse mundo possui uma entidade de
+jogador com posição 3D, velocidade controlada, velocidade de queda separada,
+yaw, estado no chão/ar e tempo no ar. A origem física segue a convenção do
+`physent` de Sour: posição na altura dos olhos, com os pés em
+`z = position.z - eyeheight`.
+
+| Regra | Primeiro slice P5 |
+| --- | --- |
+| Passo físico nominal | 5.000 µs (200 Hz) |
+| Dimensões base | radius 4,1; eyeheight 14; aboveeye 1 |
+| Velocidade base | maxspeed 100 unidades de mundo/s |
+| Aceleração de movimento | interpolação exponencial da velocidade com fricção 6 no chão e 30 no ar |
+| Avanço puro | multiplicador 1,3 no chão; 1,69 no ar |
+| Gravidade | 200 unidades/s², armazenada no vetor falling |
+| Salto | velocidade vertical mínima de 125 |
+| Resolução espacial | 10 subdivisões por passo, somente contra o plano de chão |
+| Relógio | acumulador de elapsed µs; resto inferior a 5 ms é preservado |
+
+O adaptador Bevy fornece o tempo decorrido de cada frame de apresentação. O
+core executa zero ou mais passos completos de 5 ms e retém o restante. Um mesmo
+trace de um segundo é testado em partições de 30, 60 e 144 FPS e deve produzir
+o mesmo snapshot de 200 ticks. O input é amostrado na borda do frame e aplicado
+a todos os passos que esse frame liberar.
+
+O rate de rotação por teclado de 90 graus/s é uma conveniência do protótipo
+P5, não uma constante atribuída à física de Sour. A conversão de Cube units
+para metros da malha Bevy também é apenas escala de apresentação.
+
+### Limites e divergências ainda abertas
+
+O P5 atual usa um plano infinito em z=0. Ainda não implementa octree, clip
+planes, paredes, rampas, degraus, água, MPR/ellipse, colisões entre entidades,
+callbacks de gameplay, efeitos sonoros ou a interpolação visual do scheduler
+original. O acumulador usa passos fixos de 5 ms em escala normal; ainda não
+reproduz o time scaling do scheduler de Sour nem o comportamento de
+arredondamento/interpolação entre frames.
+
+As fórmulas copiadas são baseadas na revisão Sour pinada em
+`movement-reference.md`. A implementação Rust é um primeiro caminho jogável
+reduzido, não uma prova de paridade de trajetória ou colisão com o C++.
+
 ## Correção de contexto descoberta no P3
 
 Os 60 Hz e os 100 mm por tick acima são valores escolhidos para o teste P1/P2. Eles **não** foram extraídos do BananaBread/Sour e não devem ser usados como constantes de uma física compatível.
