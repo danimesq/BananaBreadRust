@@ -21,7 +21,7 @@ pub const PLAYER_RADIUS: f64 = 4.1;
 pub const JUMP_VELOCITY: f64 = 125.0;
 pub const GRAVITY: f64 = 200.0;
 const LONGITUDINAL_SPEED_MULTIPLIER: f64 = 1.3;
-const FALLING_FORWARD_SPEED_MULTIPLIER: f64 = 1.3;
+const FALLING_LONGITUDINAL_SPEED_MULTIPLIER: f64 = 1.3;
 
 /// A small engine-independent 3D vector using the source engine's world units.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
