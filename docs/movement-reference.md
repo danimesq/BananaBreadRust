@@ -1,6 +1,6 @@
 # Comparação do caminho de movimento: BananaBread × Sour
 
-**Status P3:** pesquisa comparativa inicial concluída; existe um oracle de fórmulas em testes de integração. Nenhuma física de personagem foi adicionada ao runtime Rust.
+**Status P3/P5:** a pesquisa comparativa e o oracle de fórmulas permanecem concluídos; P5 adiciona um primeiro runtime de jogador físico no core, restrito a um chão plano. Não há paridade integral de movimento ou colisão.
 
 Este documento registra a evidência disponível nas duas revisões fixadas. Ele não trata Sour como autoridade histórica automática e não afirma paridade de trajetória.
 
@@ -140,6 +140,38 @@ crates/bananabread-core/tests/source_physics_oracle.rs contém valores e fórmul
 - relação entre o passo temporal e a subdivisão espacial de colisão.
 
 O oracle é deliberadamente pequeno e isolado em testes. Ele valida que a transcrição documentada permanece estável; não executa C++, não cria fixtures binárias de trajetória e não prova paridade numérica ou de colisão.
+
+
+## Implementação inicial P5 no core
+
+`crates/bananabread-core/src/physics.rs` adiciona um `PhysicsWorld`
+headless com um jogador que tem posição 3D, velocidade `vel`, vetor
+`falling`, yaw, estado grounded/falling e tempo no ar. O jogador inicia
+apoiado num plano de teste e usa as dimensões base do `physent` fixado
+(radius 4,1; eyeheight 14; aboveeye 1).
+
+O caminho de cada passo de 5 ms segue a ordem estrutural observada em
+`moveplayer`: atualiza gravidade, modifica velocidade por input, calcula
+deslocamento somando `vel + falling` e subdivide o movimento em dez tentativas.
+O protótipo inclui a interpolação exponencial de velocidade, o multiplicador
+de avanço puro, a gravidade e o impulso de salto. A única colisão é um plano
+horizontal infinito que impede os pés de atravessarem z=0.
+
+O host passa elapsed time em microssegundos ao acumulador do core. Ele roda
+zero ou mais passos completos de 5 ms por frame de apresentação e guarda o
+restante. Testes repetem um mesmo trace de um segundo com 30, 60 e 144 FPS e
+comparam o snapshot final; isso valida independência da partição de render,
+não identidade do scheduler original.
+
+O controle Q/E aplica 90 graus/s como taxa local do protótipo; não é uma
+constante identificada no physent de origem. A escala 0,1 usada para desenhar
+Cube units em metros Bevy também é somente visual.
+
+**Não portado:** colisão com geometria octree, paredes, rampas, degraus,
+água/material, clip planes, MPR/ellipse, colisões entre players/entidades,
+eventos de gameplay, callbacks, som e interpolação visual original. O
+acumulador ainda não reproduz `game::scaletime`, o clamp de 1–5 ms e a
+interpolação do scheduler Sour. As dez subdivisões não são dez physics ticks.
 
 ## Próximas perguntas e trabalho pendente
 
