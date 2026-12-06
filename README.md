@@ -51,3 +51,8 @@ Execute os comandos abaixo no checkout local:
 - **Cena Bevy:** cargo run -p bananabread-render-spike
 
 O core de gameplay continua sem Bevy, SDL, wgpu, browser ou runtime gráfico. Bevy consome seus snapshots através de um crate separado. A decisão de renderer e a rota futura para passes customizados/wgpu direto estão em [renderer-evaluation.md](docs/renderer-evaluation.md).
+
+
+## Sour reference audit
+
+A source-pinned, documentation-only inventory of Sour's browser client, WASM bridge, server architecture, multiplayer protocol, asset pipeline, build dependencies, provenance and Rust-port implications is preserved in the [Sour audit index](docs/README.md#sour-reference-audit-static-research). The audit is comparative research, not a claim that BananaBreadRust implements Sour's systems.

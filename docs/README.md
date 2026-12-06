@@ -77,3 +77,21 @@ Criar conforme a pesquisa produzir evidência suficiente, sem preencher document
 - **asset-provenance-and-licenses.md** — origem e licença de código, mapas, modelos, texturas, áudio e fontes.
 
 A arquitetura Rust e o estado atual do core estão descritos em [rust-architecture.md](rust-architecture.md). A decisão de renderer é acompanhada em [renderer-evaluation.md](renderer-evaluation.md); o spike executável fica em [crates/bananabread-render-spike/README.md](../crates/bananabread-render-spike/README.md).
+
+
+## Sour reference audit (static research)
+
+The PR #2 research is retained as a separate, source-pinned reference set. It does not replace the project's BananaBread/Cube 2 historical authority or the current Rust implementation status.
+
+| Document | Coverage |
+|---|---|
+| [Sour repository inventory](sour-repository-inventory.md) | Repository tree, packages, client/engine files, commands, tests and documentation drift |
+| [Sour system architecture](sour-architecture.md) | Runtime composition, HTTP ingress, client/server boundaries, content and persistence |
+| [Sour browser client and WASM](sour-web-client-and-wasm.md) | React host, Emscripten bridge, boot sequence, mobile controls, asset mounting and auth scaffold |
+| [Sour server protocol and multiplayer](sour-server-protocol-and-multiplayer.md) | CBOR control messages, Sauerbraten packets, ENet, proxy, matchmaking, modes and sessions |
+| [Sour assets and map pipeline](sour-assets-and-map-pipeline.md) | CBOR indexes, bundles, hashes, caches, OGZ/CFG and asset packaging |
+| [Sour build, CI and dependencies](sour-build-ci-and-dependencies.md) | Go, Parcel, Emscripten, C/C++/SWIG, asset tooling and release workflow |
+| [Sour provenance, licensing and open questions](sour-provenance-licensing-and-open-questions.md) | Component licenses, asset provenance, discrepancies and unresolved questions |
+| [Sour Rust port roadmap](sour-rust-port-roadmap.md) | Rust boundaries, deterministic native/WASM vertical slice and optional tracks |
+
+**Evidence boundary:** the Sour audit is pinned to `cfoust/sour@2ed2b492d5491dfaf41fb883e6646c666e0f6035`. It is static source inspection only; it does not claim a Sour build, deployment, packet capture or gameplay parity test.
