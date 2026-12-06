@@ -51,6 +51,7 @@ fn main() {
                     }),
                     ..default()
                 }),
+        )
         .insert_resource(ClearColor(Color::srgb(0.025, 0.035, 0.055)))
         .init_resource::<GameplayState>()
         .add_systems(Startup, setup_scene)
