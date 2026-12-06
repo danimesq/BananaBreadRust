@@ -29,6 +29,9 @@ struct GameplayPlayerVisual;
 #[derive(Component)]
 struct GameplayCamera;
 
+#[derive(Resource)]
+struct ImportedGroundScene(Handle<Scene>);
+
 fn main() {
     App::new()
         .add_plugins(
@@ -50,7 +53,10 @@ fn main() {
         .insert_resource(ClearColor(Color::srgb(0.025, 0.035, 0.055)))
         .init_resource::<GameplayState>()
         .add_systems(Startup, setup_scene)
-        .add_systems(Update, (advance_gameplay, sync_player_visual).chain())
+        .add_systems(
+            Update,
+            (advance_gameplay, sync_player_visual, check_imported_ground_scene).chain(),
+        )
         .run();
 }
 
@@ -62,7 +68,9 @@ fn setup_scene(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     // Self-authored glTF test scene: a real imported asset, not a BananaBread map.
-    commands.spawn(SceneRoot(asset_server.load("models/p5_ground.gltf#Scene0")));
+    let ground_scene: Handle<Scene> = asset_server.load("models/p5_ground.gltf#Scene0");
+    commands.insert_resource(ImportedGroundScene(ground_scene.clone()));
+    commands.spawn(SceneRoot(ground_scene));
 
     // The player is rendered from the source physent dimensions. The visual is
     // deliberately only a presentation of the core's eye-origin state.
@@ -149,6 +157,29 @@ fn sync_player_visual(
         transform.look_at(player_position, Vec3::Y);
     }
 }
+
+/// Waits until the imported scene and all of its dependencies are ready.
+fn check_imported_ground_scene(
+    asset_server: Res<AssetServer>,
+    imported_scene: Res<ImportedGroundScene>,
+    mut reported_ready: Local<bool>,
+) {
+    if !*reported_ready && asset_server.is_loaded_with_dependencies(imported_scene.0.id()) {
+        *reported_ready = true;
+        info!("Imported P5 glTF ground scene is ready.");
+        publish_browser_ground_ready();
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "browser-smoke"))]
+fn publish_browser_ground_ready() {
+    if let Some(root) = web_sys::window().and_then(|window| window.document()).and_then(|doc| doc.document_element()) {
+        let _ = root.set_attribute("data-p5-ground-loaded", "true");
+    }
+}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "browser-smoke")))]
+fn publish_browser_ground_ready() {}
 
 /// Publishes core-owned state for the opt-in browser smoke test.
 /// The gameplay core never accesses the DOM.
