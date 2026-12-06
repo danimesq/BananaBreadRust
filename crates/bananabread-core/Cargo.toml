@@ -12,3 +12,7 @@ path = "src/lib.rs"
 [[bench]]
 name = "spatial_broadphase"
 harness = false
+
+[[bench]]
+name = "spatial_movers"
+harness = false
