@@ -96,8 +96,15 @@ jobs:
           fi
           echo "Installing wasm-bindgen-cli $version"
           cargo install wasm-bindgen-cli --version "$version" --locked
+          wasm_artifact="$(find target/wasm32-unknown-unknown -type f -name '*.wasm' -print -quit)"
+          if [ -z "$wasm_artifact" ]; then
+            echo "Cargo built the WASM profile but no .wasm artifact was found" >&2
+            find target/wasm32-unknown-unknown -maxdepth 5 -type f -print
+            exit 1
+          fi
+          echo "Packaging WebAssembly artifact: $wasm_artifact"
           mkdir --parents web-dist
-          wasm-bindgen target/wasm32-unknown-unknown/debug/bananabread_render_spike.wasm --out-dir web-dist --target web
+          wasm-bindgen "$wasm_artifact" --out-dir web-dist --target web
           cp crates/bananabread-render-spike/web/index.html web-dist/index.html
           cp --recursive crates/bananabread-render-spike/assets web-dist/assets
 
