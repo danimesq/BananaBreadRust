@@ -109,7 +109,10 @@ fn advance_gameplay(
 /// Applies the latest immutable core snapshot to the visual transform.
 fn sync_player_visual(
     state: Res<GameplayState>,
-    mut player_visuals: Query<&mut Transform, (With<GameplayPlayerVisual>, Without<GameplayCamera>)>,
+    mut player_visuals: Query<
+        &mut Transform,
+        (With<GameplayPlayerVisual>, Without<GameplayCamera>),
+    >,
     mut cameras: Query<&mut Transform, (With<GameplayCamera>, Without<GameplayPlayerVisual>)>,
 ) {
     let player = state.world.snapshot().player;
