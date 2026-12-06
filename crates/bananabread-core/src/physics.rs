@@ -225,10 +225,11 @@ impl Player {
         let yaw = self.yaw_degrees.to_radians();
         let (sin_yaw, cos_yaw) = yaw.sin_cos();
 
-        // At yaw=0, forward is +Y and right is +X, matching the adapter axes.
+        // At yaw=0, forward is +Y and right is +X. Positive yaw turns right,
+        // matching the Bevy adapter's positive rotation around its up axis.
         let mut desired = Vec3::new(
-            f64::from(strafe) * cos_yaw - f64::from(forward) * sin_yaw,
-            f64::from(strafe) * sin_yaw + f64::from(forward) * cos_yaw,
+            f64::from(strafe) * cos_yaw + f64::from(forward) * sin_yaw,
+            -f64::from(strafe) * sin_yaw + f64::from(forward) * cos_yaw,
             0.0,
         );
         let magnitude = desired.horizontal_length();
