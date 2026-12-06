@@ -6,8 +6,8 @@
 
 use bananabread_core::spatial::{Aabb2i32, EntityId, SpatialEntity, SpatialIndex2D};
 use bananabread_core::spatial_dense::DenseSpatialIndex2D;
-use bananabread_core::spatial_stamped::StampedSpatialIndex2D;
 use bananabread_core::spatial_runtime::{AdaptiveDynEntCache, DynamicEntity};
+use bananabread_core::spatial_stamped::StampedSpatialIndex2D;
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
