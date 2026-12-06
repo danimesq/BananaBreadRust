@@ -4,10 +4,18 @@
 //! Bevy samples logical input from each presentation frame and renders the last
 //! completed core snapshot. Native and WebAssembly use the same path.
 
-use bananabread_core::physics::{PLAYER_ABOVE_EYE, PLAYER_EYE_HEIGHT, PhysicsInput, PhysicsWorld};
+use bananabread_core::physics::{
+    PhysicsInput, PhysicsSnapshot, PhysicsWorld, PLAYER_ABOVE_EYE, PLAYER_EYE_HEIGHT,
+};
+use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
 
 const CUBE_UNITS_TO_METRES: f64 = 0.1;
+
+#[cfg(target_arch = "wasm32")]
+const ASSET_ROOT: &str = "assets";
+#[cfg(not(target_arch = "wasm32"))]
+const ASSET_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets");
 const TURN_RATE_DESCRIPTION: &str = "Q/E turn the core-owned player; Space jumps.";
 
 #[derive(Resource, Default)]
@@ -23,7 +31,13 @@ struct GameplayCamera;
 
 fn main() {
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
+        .add_plugins(
+            DefaultPlugins
+                .set(AssetPlugin {
+                    file_path: ASSET_ROOT.to_owned(),
+                    ..default()
+                })
+                .set(WindowPlugin {
             primary_window: Some(Window {
                 title: "BananaBreadRust | Bevy P5 vertical slice".to_owned(),
                 canvas: Some("#bevy-canvas".to_owned()),
@@ -31,7 +45,8 @@ fn main() {
                 ..default()
             }),
             ..default()
-        }))
+        })
+        )
         .insert_resource(ClearColor(Color::srgb(0.025, 0.035, 0.055)))
         .init_resource::<GameplayState>()
         .add_systems(Startup, setup_scene)
@@ -42,13 +57,12 @@ fn main() {
 /// Creates a generated flat-floor scene without borrowed game assets.
 fn setup_scene(
     mut commands: Commands,
+    asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(40.0, 40.0))),
-        MeshMaterial3d(materials.add(Color::srgb(0.12, 0.16, 0.20))),
-    ));
+    // Self-authored glTF test scene: a real imported asset, not a BananaBread map.
+    commands.spawn(SceneRoot(asset_server.load("models/p5_ground.gltf#Scene0")));
 
     // The player is rendered from the source physent dimensions. The visual is
     // deliberately only a presentation of the core's eye-origin state.
@@ -115,7 +129,9 @@ fn sync_player_visual(
     >,
     mut cameras: Query<&mut Transform, (With<GameplayCamera>, Without<GameplayPlayerVisual>)>,
 ) {
-    let player = state.world.snapshot().player;
+    let snapshot = state.world.snapshot();
+    publish_browser_snapshot(snapshot);
+    let player = snapshot.player;
     let x = player.position.x * CUBE_UNITS_TO_METRES;
     let z = player.position.y * CUBE_UNITS_TO_METRES;
     let body_center_z = player.position.z + (player.above_eye - player.eye_height) * 0.5;
@@ -133,3 +149,22 @@ fn sync_player_visual(
         transform.look_at(player_position, Vec3::Y);
     }
 }
+
+/// Publishes core-owned state for the opt-in browser smoke test.
+/// The gameplay core never accesses the DOM.
+#[cfg(all(target_arch = "wasm32", feature = "browser-smoke"))]
+fn publish_browser_snapshot(snapshot: PhysicsSnapshot) {
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+        return;
+    };
+    let Some(root) = document.document_element() else {
+        return;
+    };
+
+    let _ = root.set_attribute("data-p5-tick", &snapshot.tick.to_string());
+    let _ = root.set_attribute("data-p5-player-x", &format!("{:.6}", snapshot.player.position.x));
+    let _ = root.set_attribute("data-p5-player-y", &format!("{:.6}", snapshot.player.position.y));
+}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "browser-smoke")))]
+fn publish_browser_snapshot(_snapshot: PhysicsSnapshot) {}
