@@ -12,6 +12,7 @@
 - crates/bananabread-core/src/spatial_dense.rs (grid denso CSR experimental, fora do loop de gameplay)
 - crates/bananabread-core/src/spatial_stamped.rs (buckets de endereço direto com geração, experimental e fora do loop de gameplay)
 - crates/bananabread-core/benches/spatial_broadphase.rs (benchmark sintético do cache de referência, esparso, denso CSR, geração e `AdaptiveDynEntCache` real)
+- crates/bananabread-core/benches/spatial_movers.rs (benchmark de movimentação intra-frame contra cache de referência)
 - crates/bananabread-core/examples/headless_demo.rs
 - crates/bananabread-core/tests/source_physics_oracle.rs
 - docs/
@@ -31,7 +32,7 @@ Há dois contratos independentes no core:
 
 Ele **não** está ligado a `World::step`. O caminho Sour atualiza cache entries incrementalmente depois que entidades se movem no mesmo frame; um snapshot imutável não reproduz essa semântica. Antes da integração, precisamos de um overlay incremental ou buckets mutáveis, além de testes diferenciais que provem que nenhum collider possível desaparece.
 
-`benches/spatial_broadphase.rs` mede rebuild + queries contra o cache lazy de referência e também a API real do `AdaptiveDynEntCache`, incluindo caminho lazy, construção do índice e counters. Antes de aceitar os tempos, o benchmark exige igualdade dos candidatos ordenados e do checksum por workload. A matriz cronometrada usa bounds estáticos por frame; os testes diferenciais cobrem mutações intra-frame. É um benchmark sintético, não resultado do jogo inteiro. Detalhes e amostra do runner em [performance-strategy.md](performance-strategy.md).
+`benches/spatial_broadphase.rs` mede rebuild + queries contra o cache lazy de referência e também a API real do `AdaptiveDynEntCache`, incluindo caminho lazy, construção do índice e counters. Antes de aceitar os tempos, o benchmark exige igualdade dos candidatos ordenados e do checksum por workload. A matriz cronometrada usa bounds estáticos por frame; os testes diferenciais cobrem mutações intra-frame. É um benchmark sintético, não resultado do jogo inteiro. `benches/spatial_movers.rs` complementa a matriz com oito movers em caminhos fechados e comparação de cada lista ordenada antes de cronometrar, preservando cache hits antigos e append tardio após movimento. Detalhes e amostras dos runners em [performance-strategy.md](performance-strategy.md).
 
 ### Oracle de fontes P3
 
@@ -77,7 +78,7 @@ Input / Host
   - browser / WASM host
   - adaptador de renderer 3D
 
-O core é a fonte do estado de gameplay. O adapter Bevy P5 amostra WASD/setas, Q/E e Space, converte para `PhysicsInput`, envia o elapsed time ao `PhysicsWorld` e aplica `PhysicsSnapshot` ao transform visual. O renderer não é autoridade sobre movimento ou estado físico. O mesmo core compila para native e `wasm32-unknown-unknown`; a validação de build não equivale a execução visual em browser.
+O core é a fonte do estado de gameplay. O adapter Bevy P5 amostra WASD/setas, Q/E e Space, converte para `PhysicsInput`, envia o elapsed time ao `PhysicsWorld` e aplica `PhysicsSnapshot` ao transform visual. A cena de teste é importada como WorldAsset/WorldAssetRoot via glTF autoral; ela não é um mapa BananaBread nem fornece colisão ao core. O recurso opcional browser-smoke publica telemetria read-only no DOM apenas no adapter WASM para que Playwright valide canvas WebGL2, asset carregado/instanciado e deslocamento via W. O renderer não é autoridade sobre movimento ou estado físico. O core e o adapter compilam para native e `wasm32-unknown-unknown`; execução WebGPU é validada em build, enquanto o smoke interativo cobre WebGL2.
 
 ## Próximos contratos
 
