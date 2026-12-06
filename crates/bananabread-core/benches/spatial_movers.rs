@@ -397,7 +397,7 @@ fn main() {
         let adaptive_time = median_frame_time(|| run_adaptive_frame(&mut adaptive, &moves));
         let stats = adaptive.stats();
         let speedup = source_time.as_secs_f64() / adaptive_time.as_secs_f64();
-        let query_count = moves.len() * 6;
+        let query_count = moves.len() * 5;
 
         println!(
             "{entity_count},{MOVER_COUNT},{},{},{},{},{speedup:.3},{},{},{}",
