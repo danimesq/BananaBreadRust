@@ -1,6 +1,6 @@
 # BananaBreadRust: plano e estado
 
-**Status em 01/12/2026:** P1/P2 continuam como core headless mínimo; P3 documentou a pesquisa inicial de movimento; P4 foi mergeado com Bevy 0.20.1 e CI native/WASM. A frente de desempenho começou com um protótipo isolado de broad phase e benchmark sintético, ainda sem integração no loop de física ou medição publicada. Ainda não há física de produção, carregador de mapas, multiplayer ou port jogável.
+**Status em 06/12/2026:** P1/P2 seguem como contrato headless integer-only; P3 documentou o caminho de movimento de referência; P4 foi mergeado com Bevy 0.20.1. P5-performance já possui protótipos, cache adaptativo, testes diferenciais e benchmark do caminho real de runtime. O PR #7 adiciona uma entidade física core-owned e o adaptador Bevy com acumulador de 5 ms. A CI headless desse slice passou; a validação final do renderer native/WASM ainda está em andamento. O slice usa um chão plano e não declara paridade completa, física de produção nem suporte a mapas.
 
 BananaBreadRust pretende construir uma reimplementação independente em **Rust**, preservando uma codebase de gameplay compartilhada entre builds nativos e WebAssembly. O objetivo não é traduzir mecanicamente cada arquivo C++, mas recuperar comportamentos e contratos verificáveis das referências e implementá-los em Rust.
 
@@ -41,8 +41,8 @@ A frequência de 60 Hz do P1/P2 é um contrato provisório do primeiro teste, n�
 - [x] **P2 — Core Rust headless e determinístico:** workspace Cargo e crate bananabread-core sem dependência gráfica, usando aritmética inteira, input explícito e snapshots. Ver [rust-architecture.md](rust-architecture.md).
 - [x] **P3 — Pesquisa comparativa de movimento:** mapear estado físico, velocidade, gravidade, salto, água, chão, colisões e agendamento; registrar divergências e testar transcrições de fórmulas em um oracle isolado. Ver [movement-reference.md](movement-reference.md). **Não** implementa a física de produção nem afirma paridade.
 - [x] **P4 — Decisão inicial de renderer:** Bevy 0.20.1 escolhido após comparar wgpu 30 direto e Fyrox 1.0; spike de integração com core independente e jobs de CI para native, WASM/WebGL2 e WASM/WebGPU. Ver [renderer-evaluation.md](renderer-evaluation.md). A execução real em browser e benchmark continuam pendentes.
-- [ ] **P5 — Primeiro vertical slice validado:** executar o spike em native e browser, carregar uma cena/asset real e controlar uma entidade pelo snapshot do core.
-- [ ] **P5-performance — Otimização orientada por evidência:** medir o broad phase dinâmico, preservar atualizações incrementais intra-frame e comparar custo total/latência antes de integrar o índice experimental. Ver [performance-strategy.md](performance-strategy.md).
+- [ ] **P5 — Primeiro vertical slice validado:** entidade física core-owned controlada no Bevy e builds native/WASM. O PR #7 implementa o primeiro caminho com chão plano e câmera de acompanhamento; falta a conclusão dos checks native/WebGL2/WebGPU e a execução visual no browser. Não há asset real nem carregador de mapas neste slice.
+- [x] **P5-performance — Protótipo espacial e cache adaptativo medidos:** PR #6 mergeou os índices, o cache adaptativo e os testes diferenciais; PR #7 mede também a API real do `AdaptiveDynEntCache`, verifica a ordem dos candidatos antes de cronometrar e registra counters. Os resultados de CI são diagnósticos, não speedup do jogo completo. Benchmark de movers intra-frame continua como refinamento pendente. Ver [performance-strategy.md](performance-strategy.md).
 - [ ] **P6 — Física de produção e paridade progressiva:** implementar movimento, colisões, animação, AI, mapas e ferramentas em fatias testáveis, comparando com as referências.
 - [ ] **P7 — Rede e servidor:** estudar separadamente o modelo multiplayer/servidor/cliente de Sour; só integrar recursos após definir protocolo, autoridade, sincronização e limites de segurança.
 - [ ] **P8 — Distribuição:** builds reproduzíveis, documentação de assets/licenças, CI nativa e WASM, exemplos e critérios de release.
@@ -65,7 +65,7 @@ BananaBreadRust deve aplicar a mesma separação entre **fonte normativa por ass
 
 ## Trabalho de desempenho
 
-O primeiro candidato é o cache espacial de entidades dinâmicas observado em `checkdynentcache()` na revisão Sour fixada. Três protótipos Rust comparam buckets esparsos ordenados, grid denso CSR e endereço direto com gerações, medindo rebuild + consultas contra um modelo do cache lazy original. Nenhum deles implementa `updatedynentcache()` intra-frame ainda e, portanto, nenhum pode substituir o caminho original em gameplay. Ver [performance-strategy.md](performance-strategy.md) para evidências, limites e protocolo de medição.
+O primeiro candidato é o cache espacial de entidades dinâmicas observado em `checkdynentcache()` na revisão Sour fixada. Os protótipos Rust incluem buckets esparsos ordenados, grid denso CSR, endereço direto com gerações e a política adaptativa de runtime. O benchmark chama a API real do cache adaptativo, compara a ordem dos candidatos com o cache de referência antes de medir e registra hits/misses/builds. Os índices continuam fora do loop do jogador P5: não há ainda cenário de colisão com entidades dinâmicas nem benchmark cronometrado de movers intra-frame. Ver [performance-strategy.md](performance-strategy.md) para resultados, limites e protocolo.
 
 ## Próximos documentos
 
